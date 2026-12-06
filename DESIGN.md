@@ -1,0 +1,35 @@
+# Mirrorline design notes
+
+The core rule: above the line you're black and fall down, below it you're white and fall up.
+A slope steeper than about 17° can't be climbed from a standstill (momentum gets you further),
+and a hill on one side is a valley on the other.
+
+## First play
+
+A practice track runs the first time someone presses Play, with a hint at each spot:
+rolling uses energy, downhill refills it, diamonds refill it, flip under a steep hill,
+flip back at the top, flips cost a token. It can't be failed and can be skipped (S).
+"How to play" on the title screen replays it.
+
+The first few energy and flip pickups in real runs also show a short hint.
+
+## Endless run
+
+A seeded run built from chunks, harder as distance grows.
+
+- **Energy:** the arrows drain it; rolling faster downhill under gravity refills it. Shards top it up.
+- **Flip tokens:** each flip costs one; token pickups give them back.
+- **Fail:** touch a hazard on your side, fall into a gap, stall with no energy, or get nowhere for 6 s with no flips left.
+- **Score:** distance. The best run shows as a dashed ghost line.
+
+| Hazard | Behaviour |
+|---|---|
+| Cactus | Above the line only; the ball pops (blast) on contact |
+| Saw blade | Half sunk into the line, one-sided, spinning; blast on contact |
+| Bomb | One-sided, fuse lit; blows up on contact |
+| Gap | Line breaks; too slow and you fall through |
+| Run-up hill | Too steep to push up, with a saw underneath so you can't flip past |
+| Rolling rock | Released down a slope toward you; flip out of its world. Flattens the ball (air out) |
+| Timed shutter | Doors open and close on a beat; closed = wall |
+| Toll gate | Costs one flip token to pass; none left = wall |
+| Turnstile | Forces a free flip as you pass |

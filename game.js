@@ -1,29 +1,27 @@
-// Mirrorline prototype.
+// Mirrorline.
 // The ball rides a line. Above the line (white) it is black and gravity
 // pulls it down; below the line (black) it is white and gravity pulls it up.
 // Space flips sides, so a hill you can't climb becomes a valley you can.
 
 // ---- Tuning ---------------------------------------------------------------
 const WORLD_H = 600;    // world units visible vertically
+const INK = '#1c1c1c';  // the dark world: a soft black, easier on the eye
 const G = 1000;         // gravity
-const DRIVE = 500;      // roll force from arrows; climbs up to asin(DRIVE/G) = 30deg
-const DAMP = 1.4;       // rolling resistance (per second)
-const MAX_V = 320;      // speed cap along the line
+const DRIVE = 300;      // roll force from arrows; climbs up to asin(DRIVE/G) = 17deg
+const DAMP = 0.6;       // rolling resistance (per second)
+const MAX_V = 360;      // speed cap along the line
 const R = 22;           // ball radius
-const ROCK_R = 40;      // rock radius
 const FLIP_TIME = 0.42; // seconds for the flip jump
 const HOP = 1.1;        // how far (in radii) the ball hops away before diving through
-const GOAL_W = 70;      // thickness of the goal line (wider than the ball)
 const FAR_ABOVE = -5000, FAR_BELOW = WORLD_H + 5000; // fill edges past any screen
 
-// ---- Levels ---------------------------------------------------------------
-// A level is a line drawn left to right as a chain of pieces. Heights are in
-// world units with y growing downward; "up" arguments below are positive up.
-// Curved pieces use a smooth cosine shape; straight pieces keep sharp corners,
-// and two points with the same x make a 90° wall. Rocks live in one world
-// only: side 1 = above the line, -1 = below.
+// ---- Track ----------------------------------------------------------------
+// The line is drawn left to right as a chain of pieces. Heights are in world
+// units with y growing downward; "up" arguments below are positive up. Curved
+// pieces use a smooth cosine shape; straight pieces keep sharp corners.
+// Things on the line live in one world only: side 1 = above, -1 = below.
 class Track {
-  constructor(y = 300) { this.x = 0; this.y = y; this.pts = [[0, y]]; this.rocks = []; }
+  constructor(y = 300) { this.x = 0; this.y = y; this.pts = [[0, y]]; this.items = []; this.gaps = []; }
   to(dx, up, straight) {
     this.x += dx; this.y -= up;
     this.pts.push(straight ? [this.x, this.y, 'l'] : [this.x, this.y]);
@@ -37,99 +35,22 @@ class Track {
   hill(w, h) { return this.to(w / 2, h).to(w / 2, -h); }   // curvy hill
   pit(w, d) { return this.to(w / 2, -d).to(w / 2, d); }     // curvy pit
   ramp(dx, up) { return this.to(dx, up, true); }             // straight slope
-  boxHill(w, h) { return this.to(0, h, true).to(w, 0, true).to(0, -h, true); }
-  boxPit(w, d) { return this.boxHill(w, -d); }
-  stairs(n, rise, run = 90) {                                // rise < 0 goes down
-    for (let i = 0; i < n; i++) this.to(0, rise, true).to(run, 0, true);
+  // Endless-mode things: a hazard, gate or pickup at x on one side.
+  put(kind, side, extra = {}, dx = 0, y = this.y) {
+    if (kind === 'cactus' && side < 0) kind = 'saw'; // cactus only grows up; below the line it's a blade
+    this.items.push({ kind, side, x: this.x + dx, y, ...extra });
     return this;
   }
-  rock(dx, side) { this.rocks.push({ x: this.x + dx, side }); return this; }
-  end() { this.flat(450); return { pts: this.pts, rocks: this.rocks, goal: this.x - 200 }; }
+  spot(len, kind, side, extra) { return this.flat(len / 2).put(kind, side, extra).flat(len / 2); }
+  gap(w) { this.gaps.push({ x0: this.x, x1: this.x + w }); return this.flat(w); }
 }
 
-// Each level keeps the earlier obstacles and adds a new one, mixed in tighter
-// combinations as you go.
-const LEVELS = [
-  {
-    name: 'First fold',
-    par: 2,
-    // Too steep from above. Flip under, ride into the peak, flip back.
-    ...new Track().waves(4).flat(100).hill(600, 180).waves(2).end(),
-  },
-  {
-    name: 'Undertow',
-    par: 8,
-    ...new Track()
-      .waves(3).hill(600, 180).flat(150)
-      .pit(600, 180).waves(2)
-      // Hill straight into a pit: come down the hill and fall right in.
-      .hill(500, 160).pit(500, 160).flat(200)
-      // Pit straight into a hill: stay under through both.
-      .pit(600, 200).flat(100).hill(600, 200)
-      .waves(2).end(),
-  },
-  {
-    name: 'Angles',
-    par: 14,
-    ...new Track()
-      .waves(2).hill(600, 180).flat(100)
-      .ramp(150, 150).flat(200).ramp(150, -150).flat(150)
-      .pit(600, 180).flat(100)
-      .boxHill(250, 130).flat(150)
-      .boxPit(220, 140).flat(100)
-      // Curvy hill into a box pit.
-      .hill(500, 170).boxPit(220, 130).flat(150)
-      // Up a ramp, a curvy pit on the plateau, back down, into a box hill.
-      .ramp(120, 120).flat(100).pit(500, 160).flat(100).ramp(120, -120)
-      .flat(80).boxHill(220, 150)
-      .end(),
-  },
-  {
-    name: 'Steps',
-    par: 13,
-    ...new Track()
-      .waves(2)
-      // Climb onto a plateau with a pit in it, then step back down.
-      .stairs(3, 50).flat(100).pit(500, 160).flat(100).stairs(3, -50).flat(150)
-      .hill(600, 180).flat(100)
-      .boxPit(200, 140).flat(100)
-      // Ziggurat.
-      .stairs(4, 50).flat(200).stairs(4, -50).flat(100)
-      // Ramp up, stairs down.
-      .ramp(150, 150).flat(100).stairs(3, -50).flat(150)
-      // Stepped pit, then a curvy one.
-      .stairs(3, -50).flat(130).stairs(3, 50).flat(150)
-      .pit(500, 170)
-      .end(),
-  },
-  {
-    name: 'Boulders',
-    par: 19,
-    ...new Track()
-      .waves(2).rock(-100, 1).flat(250).rock(-125, -1)
-      // A rock above, then one below, close together.
-      .flat(200).rock(-150, 1).flat(220).rock(-80, -1).flat(100)
-      .hill(600, 180).flat(250).rock(-120, 1)
-      .pit(600, 180).flat(250).rock(-110, -1)
-      // A rock under the box hill's ceiling: flip on top of the roof to pass.
-      .boxHill(320, 140).rock(-160, -1).flat(150)
-      // A rock on the ziggurat's landing.
-      .stairs(3, 50).flat(260).rock(-130, 1).stairs(3, -50).flat(150)
-      .ramp(150, 150).flat(240).rock(-120, -1).ramp(150, -150).flat(150)
-      .hill(500, 170).pit(500, 170).flat(250).rock(-120, 1)
-      .end(),
-  },
-];
-
 // ---- Line geometry --------------------------------------------------------
-// The level becomes a dense polyline P with cumulative distance s along it.
-// The ball moves by s, so it can roll up and down vertical walls.
-let level, levelIndex = 0, P, rocks, goalEdge, goalEnd, sMin, sMax;
+// The track becomes a dense polyline P with cumulative distance s along it.
+// The ball moves by s, so it can roll up and down steep walls.
+let P, sMin, sMax;
 
-function loadLevel(i) {
-  levelIndex = i;
-  level = LEVELS[i];
-  const pts = level.pts;
+function buildP(pts) {
   const first = pts[0], lastPt = pts[pts.length - 1];
   P = [{ x: first[0] - 3000, y: first[1] }, { x: first[0], y: first[1] }];
   for (let k = 1; k < pts.length; k++) {
@@ -148,9 +69,6 @@ function loadLevel(i) {
 
   sMin = sFromX(first[0] + R);
   sMax = sFromX(lastPt[0] - R);
-  goalEdge = level.goal - GOAL_W / 2;
-  goalEnd = level.goal + GOAL_W / 2;
-  rocks = (level.rocks || []).map((r) => ({ s: sFromX(r.x), side: r.side }));
 }
 
 // Index k such that P[k].s <= s < P[k+1].s.
@@ -178,9 +96,18 @@ function tanAt(s) {
   return { x: (b.x - a.x) / len, y: (b.y - a.y) / len };
 }
 
+// First segment k whose far end reaches x.
+function segFromX(x) {
+  let lo = 0, hi = P.length - 2;
+  while (lo < hi) {
+    const mid = (lo + hi) >> 1;
+    if (P[mid + 1].x < x) lo = mid + 1; else hi = mid;
+  }
+  return lo;
+}
+
 function sFromX(x) {
-  let k = 0;
-  while (k < P.length - 1 && P[k + 1].x < x) k++;
+  const k = segFromX(x);
   const a = P[k], b = P[k + 1];
   const t = b.x === a.x ? 0 : (x - a.x) / (b.x - a.x);
   return a.s + (b.s - a.s) * Math.max(0, Math.min(1, t));
@@ -229,25 +156,45 @@ function reset() {
     side: 1,       // 1 = above (white side), -1 = below (black side)
     flipFrom: 1,
     flipT: 1,      // 0..1 progress of the current flip animation
-    flips: 0,
-    won: false,
-    inside: false, // true once the ball has rolled fully into the goal line
+    spin: 0,       // roll angle; the notch shows it
     time: 0,
+    energy: 1,     // endless: 0..1, spent by the arrows
+    tokens: START_TOKENS, // endless: flips left
+    stall: 0,      // endless: seconds stuck with no energy
+    maxX: -Infinity, // endless: furthest point reached
+    idle: 0,       // endless: seconds since maxX last grew
+    dead: null,    // endless: { kind, t, x, y, side } once the run has ended
+    dist: 0,       // endless: metres travelled
   };
 }
 
 function flip() {
-  if (ball.won || ball.flipT < 1 || ball.air) return;
+  if (ball.dead) return;
+  if (ball.tokens <= 0) { ball.wantFlip = 0; denyFlip(); return; }
+  // Pressed in the air or mid-flip: do it as soon as the ball can.
+  if (ball.flipT < 1 || ball.air) { ball.wantFlip = FLIP_BUFFER; return; }
+  ball.wantFlip = 0;
+  ball.tokens--;
+  forceFlip();
+}
+
+function denyFlip() {
+  hud.tokens.classList.remove('deny');
+  void hud.tokens.offsetWidth; // restart the animation
+  hud.tokens.classList.add('deny');
+}
+
+function forceFlip() {
   ball.flipFrom = ball.side;
   ball.side = -ball.side;
   ball.flipT = 0;
-  ball.flips++;
 }
 
 // Where the ball's centre sits relative to the line, in radii: +1 resting
 // above, -1 resting below. A flip hops away from the line, then dives through
 // it and lands on the other side with a small bounce.
 const HOP_END = 0.35;
+const FLIP_BUFFER = 0.45; // seconds a flip pressed too early waits to happen
 function currentOffset() {
   const t = Math.min(ball.flipT, 1);
   if (t >= 1) return ball.side;
@@ -271,33 +218,36 @@ function ballCenter() {
 // ---- Physics --------------------------------------------------------------
 function step(dt) {
   if (paused()) return;
-  if (ball.inside) return;
+  if (ball.dead) { ball.dead.t += dt; return; }
   ball.flipT += dt / FLIP_TIME;
-  if (ball.won) {
-    if (ball.air) { ball.s = sFromX(ball.air.x); ball.air = null; }
-    // Keep rolling into the goal line until it has disappeared inside.
-    ball.s += Math.max(Math.abs(ball.v), 140) * dt;
-    if (ballCenter().x - R >= goalEnd) ball.inside = true;
-    return;
+  if (ball.wantFlip > 0) {
+    ball.wantFlip -= dt;
+    if (!ball.air && ball.flipT >= 1) flip();
   }
   ball.time += dt;
 
   if (ball.air) {
+    const before = ballCenter().x;
     airStep(dt);
-    if (ballCenter().x + R >= goalEdge) ball.won = true;
+    if (ball.air) ball.spin += ball.air.vx * dt / R * ball.side;
+    endlessStep(dt, null, before);
     return;
   }
 
   const t = tanAt(ball.s);
-  const input = (keys.right ? 1 : 0) - (keys.left ? 1 : 0);
+  const input = pushInput(dt);
   // Gravity along the line: above, a segment heading down-screen pulls you
   // forward; below, gravity is reversed so the same segment pulls you back.
-  const a = ball.side * G * t.y + input * DRIVE;
+  const grav = ball.side * G * t.y;
+  const a = grav + input * DRIVE;
+  // Only new ground pays: rocking in a pit doesn't refill energy.
+  if (grav * ball.v > 0 && ballCenter().x >= ball.maxX - 5) ball.energy = Math.min(1, ball.energy + REFILL * grav * ball.v * dt);
   ball.v += a * dt;
   ball.v *= Math.exp(-DAMP * dt);
   ball.v = Math.max(-MAX_V, Math.min(MAX_V, ball.v));
   const prev = ball.s;
   ball.s += ball.v * dt;
+  ball.spin += ball.v * dt / R * ball.side;
 
   hitCorners(prev, ball.s);
   if (ball.air) return;
@@ -305,17 +255,16 @@ function step(dt) {
   if (ball.s < sMin) { ball.s = sMin; ball.v = 0; }
   if (ball.s > sMax) { ball.s = sMax; ball.v = 0; }
 
-  // Rocks are solid only to a ball in the same world.
-  for (const rock of rocks) {
-    if (rock.side !== ball.side) continue;
-    const gap = R + ROCK_R;
-    if (Math.abs(ball.s - rock.s) < gap) {
-      ball.s = prev <= rock.s ? rock.s - gap : rock.s + gap;
-      ball.v = -ball.v * 0.2;
-    }
-  }
+  endlessStep(dt, prev);
+}
 
-  if (ballCenter().x + R >= goalEdge) ball.won = true;
+// The arrows, gated by energy.
+function pushInput(dt) {
+  const input = (keys.right ? 1 : 0) - (keys.left ? 1 : 0);
+  if (!input) return input;
+  if (ball.energy <= 0) return 0;
+  ball.energy = Math.max(0, ball.energy - DRAIN * dt);
+  return input;
 }
 
 // Corners. Rolling over an outside corner (the edge of a step, a cliff, a
@@ -355,23 +304,11 @@ function hitCorners(from, to) {
 // velocity that runs along the line.
 function airStep(dt) {
   const A = ball.air;
-  const input = (keys.right ? 1 : 0) - (keys.left ? 1 : 0);
+  const input = ball.energy <= 0 ? 0 : (keys.right ? 1 : 0) - (keys.left ? 1 : 0);
   A.vx += input * DRIVE * AIR_CONTROL * dt;
   A.vy += ball.side * G * AIR_GRAVITY * dt;
   A.x += A.vx * dt;
   A.y += A.vy * dt;
-
-  for (const rock of rocks) {
-    if (rock.side !== ball.side) continue;
-    const rc = centerAt(rock.s, ROCK_R, rock.side);
-    const dx = A.x - rc.x, dy = A.y - rc.y, d = Math.hypot(dx, dy);
-    if (d < R + ROCK_R && d > 0) {
-      A.x = rc.x + dx / d * (R + ROCK_R);
-      A.y = rc.y + dy / d * (R + ROCK_R);
-      const vn = (A.vx * dx + A.vy * dy) / d;
-      if (vn < 0) { A.vx -= 1.3 * vn * dx / d; A.vy -= 1.3 * vn * dy / d; }
-    }
-  }
 
   // Closest point on the line near the ball, and which side the ball is on.
   let best = null;
@@ -413,6 +350,279 @@ function segDir(k) {
   return { x: (b.x - a.x) / len, y: (b.y - a.y) / len };
 }
 
+// ---- Endless --------------------------------------------------------------
+// A run built from chunks picked by a seeded generator, harder with distance.
+// Energy pays for the arrows, tokens pay for flips; hazards end the run.
+let mode = 'endless'; // or 'tutorial'
+let world = null; // { track, rng, items, gaps, lastChunk, best, startX }
+
+const START_TOKENS = 5;
+const MAX_TOKENS = 9;
+const DRAIN = 0.1;        // energy per second of pushing
+const REFILL = 1.2e-6;    // energy per unit of gravity's work
+const GAP_SPEED = 220;    // slower than this over a gap and you fall in
+const M_PER_UNIT = 1 / 20;
+const DEATH_TIME = 1.2;
+const STUCK_TIME = 6;     // seconds without progress, out of flips, before game over   // seconds of fail animation before the banner
+const HARD_AT = 40000;    // world x where difficulty tops out
+
+function mulberry32(a) {
+  return () => {
+    a = (a + 0x6d2b79f5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+// Each chunk: unlocks at difficulty `min`, moves the line by `dy` (screen y).
+const CHUNKS = [
+  { id: 'waves', min: 0, w: 2, dy: 0, make: (t) => t.waves(2) },
+  { id: 'hill', min: 0, w: 3, dy: 0, make: (t, r) => t.flat(80).hill(480 + r() * 160, 140 + r() * 50).flat(60) },
+  { id: 'pit', min: 0, w: 2, dy: 0, make: (t, r) => t.flat(80).pit(480 + r() * 160, 140 + r() * 50).flat(60) },
+  { id: 'cactus', min: 0, w: 3, dy: 0, make: (t, r) => t.spot(380, 'cactus', side(r)) },
+  { id: 'bomb', min: 0, w: 2, dy: 0, make: (t, r) => t.spot(340, 'bomb', side(r)) },
+  { id: 'cactus2', min: 0.15, w: 2, dy: 0, make: (t, r) => { const sd = side(r); t.flat(140).put('cactus', sd).flat(260).put('cactus', -sd).flat(140); } },
+  { id: 'saw', min: 0.2, w: 3, dy: 0, make: (t, r) => t.spot(400, 'saw', side(r)) },
+  { id: 'gap', min: 0.25, w: 2, dy: 70, make: (t, r) => t.ramp(220, -70).flat(80).gap(70 + 40 * r()).flat(160) },
+  { id: 'shutter', min: 0.25, w: 2, dy: 0, make: (t, r) => t.spot(380, 'shutter', 1, { phase: r() }) },
+  { id: 'toll', min: 0.3, w: 2, dy: 0, make: (t) => t.spot(360, 'toll', 1) },
+  { id: 'turnstile', min: 0.3, w: 2, dy: 0, make: (t, r) => t.spot(300, 'turnstile', 1).spot(300, 'cactus', side(r)) },
+  { id: 'runup', min: 0.45, w: 2, dy: 90, make: (t) => t.ramp(260, -90).flat(60).put('saw', -1, {}, 190, t.y - 90).hill(380, 90).flat(100) },
+  { id: 'rockfall', min: 0.45, w: 2, dy: -130, make: (t) => t.flat(160).ramp(340, 130).put('roller', 1, {}, -30).flat(260) },
+];
+
+function side(r) { return r() < 0.5 ? 1 : -1; }
+
+function difficulty(x) { return Math.min(1, x / HARD_AT); }
+
+function addChunk() {
+  const t = world.track, r = world.rng, d = difficulty(t.x);
+  const pool = CHUNKS.filter((c) => c.min <= d && c.id !== world.lastChunk &&
+    t.y + c.dy >= 170 && t.y + c.dy <= 430);
+  let pick = r() * pool.reduce((n, c) => n + c.w, 0);
+  const want = world.forced.shift();
+  const forced = want && CHUNKS.find((c) => c.id === want);
+  const chunk = forced || pool.find((c) => (pick -= c.w) < 0) || pool[0];
+  // A pickup before the chunk now and then; rarer as it gets harder.
+  if (r() < 0.6 - 0.35 * d) t.spot(160, r() < 0.45 ? 'token' : 'energy', side(r));
+  chunk.make(t, r);
+  world.lastChunk = chunk.id;
+}
+
+function extendWorld(toX) {
+  if (world.track.x >= toX) return;
+  while (world.track.x < toX) addChunk();
+  world.items = world.track.items;
+  world.gaps = world.track.gaps;
+  buildP(world.track.pts);
+}
+
+// `forced` lists chunk ids to start with, for trying out a chunk.
+function playEndless(seed = (Math.random() * 2 ** 32) >>> 0, forced = []) {
+  mode = 'endless';
+  toast = null;
+  const track = new Track().flat(700);
+  world = { track, rng: mulberry32(seed), items: [], gaps: [], lastChunk: null, best: loadBest(), forced: [...forced] };
+  buildP(track.pts);
+  extendWorld(6000);
+  reset();
+  world.startX = ballCenter().x;
+  keys.left = keys.right = false;
+  last = performance.now();
+}
+
+function loadBest() {
+  try { return parseFloat(localStorage.getItem('mirrorline.best')) || 0; } catch (e) { return 0; }
+}
+function saveBest(m) {
+  try { localStorage.setItem('mirrorline.best', String(m)); } catch (e) {}
+}
+
+// Hazard shapes as circles in "up" units (away from the line on its side).
+const SHAPES = {
+  cactus: [[0, 22, 13], [0, 46, 13], [0, 62, 10], [-17, 40, 8], [17, 46, 8]],
+  bomb: [[0, 24, 22]],
+};
+const SAW_R = 34, ROLLER_R = 34, GATE_HALF = 8;
+
+function endlessStep(dt, prevS, prevX) {
+  if (mode !== 'tutorial') extendWorld(ballCenter().x + 5000);
+  const c = ballCenter();
+  ball.dist = Math.max(ball.dist, (c.x - world.startX) * M_PER_UNIT);
+
+  for (const it of world.items) {
+    if (it.taken || Math.abs(it.x - c.x) > 900) continue;
+    if (it.kind === 'roller') { rollerStep(it, dt, c); if (ball.dead) return; continue; }
+    if (Math.abs(it.x - c.x) > 120) continue;
+    const up = (dx, h) => ({ x: it.x + dx, y: it.y - it.side * h });
+    const near = (p, r) => Math.hypot(c.x - p.x, c.y - p.y) < R + r - 3;
+    switch (it.kind) {
+      case 'energy':
+      case 'token':
+        if (near(up(0, R), 12)) {
+          it.taken = true;
+          if (it.kind === 'energy') ball.energy = Math.min(1, ball.energy + 0.4);
+          else ball.tokens = Math.min(MAX_TOKENS, ball.tokens + 1);
+          pickupHint(it.kind);
+        }
+        break;
+      case 'cactus':
+      case 'bomb':
+        if (SHAPES[it.kind].some(([dx, h, r]) => near(up(dx, h), r))) return die(it.kind === 'bomb' ? 'boom' : 'pop');
+        break;
+      case 'saw':
+        if ((it.y - c.y) * it.side > -R * 0.3 && near({ x: it.x, y: it.y }, SAW_R)) return die('pop');
+        break;
+      case 'shutter':
+        if (shutterOpen(it) < 0.5) block(it, prevS, prevX);
+        break;
+      case 'toll':
+        if (!it.paid && Math.abs(c.x - it.x) < R + GATE_HALF + 2) {
+          if (ball.tokens > 0) { ball.tokens--; it.paid = true; } else block(it, prevS, prevX);
+        }
+        break;
+      case 'turnstile':
+        if (!it.used && prevS != null && ball.flipT >= 1 && prevS < sFromX(it.x) && ball.s >= sFromX(it.x)) {
+          it.used = true;
+          forceFlip();
+        }
+        break;
+    }
+  }
+
+  if (!ball.air && Math.abs(ball.v) < GAP_SPEED) {
+    for (const g of world.gaps) if (c.x > g.x0 + R * 0.4 && c.x < g.x1 - R * 0.4) return die('fall');
+  }
+
+  if (mode === 'tutorial') return tutorialStep(c);
+  ball.stall = !ball.air && Math.abs(ball.v) < 20 && ball.energy <= 0 ? ball.stall + dt : 0;
+  if (ball.stall > 3) return die('stall');
+  if (c.x > ball.maxX + 1) { ball.maxX = c.x; ball.idle = 0; } else ball.idle += dt;
+  // Out of flips and getting nowhere: no way forward is left.
+  if (ball.tokens === 0 && ball.idle > STUCK_TIME) die('stuck');
+}
+
+// Open fraction of a timed shutter, 0..1, on a 2.6 s beat.
+function shutterOpen(it) {
+  const u = (ball.time / 2.6 + it.phase) % 1;
+  return u < 0.45 ? 1 : u < 0.55 ? 1 - (u - 0.45) / 0.1 : u < 0.9 ? 0 : (u - 0.9) / 0.1;
+}
+
+// A closed gate is a wall across both worlds.
+function block(it, prevS, prevX) {
+  const gap = R + GATE_HALF;
+  if (ball.air) {
+    const A = ball.air;
+    if (Math.abs(A.x - it.x) < gap) { A.x = it.x + (prevX < it.x ? -gap : gap); A.vx = -A.vx * 0.3; }
+    return;
+  }
+  const gs = it.s ?? (it.s = sFromX(it.x));
+  if (Math.abs(ball.s - gs) < gap) {
+    ball.s = prevS <= gs ? gs - gap : gs + gap;
+    ball.v = -ball.v * 0.2;
+  }
+}
+
+// Rolling rock: wakes when the ball comes near, then rolls under its own
+// world's gravity along the line.
+function rollerStep(it, dt, c) {
+  if (it.s == null) { it.s = sFromX(it.x); it.v = 0; }
+  if (!it.awake && it.x - c.x < 700) it.awake = true;
+  if (!it.awake) return;
+  const t = tanAt(it.s);
+  it.v += (it.side * G * t.y) * dt;
+  it.v *= Math.exp(-0.3 * dt);
+  it.s += it.v * dt;
+  if (it.s < sMin) { it.taken = true; return; }
+  const p = centerAt(it.s, ROLLER_R, it.side);
+  it.x = p.x;
+  it.spin = (it.spin || 0) + it.v * dt / ROLLER_R * it.side;
+  if (Math.hypot(c.x - p.x, c.y - p.y) < R + ROLLER_R - 3) die('flat');
+}
+
+// ---- Tutorial -------------------------------------------------------------
+// A short practice track with a hint at each spot. Nothing can end it; energy
+// and flips are topped up so the player can't get stuck.
+const TUTORIAL_DONE = 'mirrorline.tutorial';
+let hints = [];
+
+function playTutorial() {
+  mode = 'tutorial';
+  const flipKey = matchMedia('(pointer: coarse)').matches ? 'Tap Flip' : 'Press Space';
+  const t = new Track().flat(700);
+  hints = [{ x: 0, text: 'Hold → to roll. Rolling uses energy.' }];
+  t.flat(300);
+  hints.push({ x: t.x, text: 'Roll downhill and gravity gives energy back.' });
+  t.ramp(320, -110).flat(120);
+  hints.push({ x: t.x, text: 'Diamonds refill energy.' });
+  t.spot(320, 'energy', 1).flat(120);
+  hints.push({ x: t.x - 120, text: `Too steep. ${flipKey} to flip under: below the line, gravity pulls up.` });
+  const peak = t.x + 300;
+  t.hill(600, 180);
+  hints.push({ x: peak - 40, text: 'Now flip back on top and roll down.' });
+  t.flat(160);
+  hints.push({ x: t.x, text: 'Each flip costs one of these. Pick up more on the way.' });
+  t.spot(320, 'token', 1).flat(200);
+  hints.push({ x: t.x, text: 'That’s it. Go as far as you can.' });
+  t.flat(500);
+  world = { track: t, rng: mulberry32(1), items: t.items, gaps: t.gaps, lastChunk: null, best: loadBest(), forced: [], endX: t.x - 200 };
+  buildP(t.pts);
+  reset();
+  ball.tokens = 2;
+  world.startX = ballCenter().x;
+  keys.left = keys.right = false;
+  last = performance.now();
+}
+
+function tutorialStep(c) {
+  ball.energy = Math.max(ball.energy, 0.2);
+  if (ball.tokens < 1 && ball.flipT >= 1) ball.tokens = 1;
+  if (c.x > world.endX) finishTutorial();
+}
+
+function finishTutorial() {
+  try { localStorage.setItem(TUTORIAL_DONE, '1'); } catch (e) {}
+  playEndless();
+}
+
+function tutorialSeen() {
+  try { return localStorage.getItem(TUTORIAL_DONE) === '1'; } catch (e) { return false; }
+}
+
+function currentHint() {
+  const x = ballCenter().x;
+  let text = '';
+  for (const h of hints) if (x >= h.x) text = h.text;
+  return text;
+}
+
+// The first few pickups of each kind say what they gave you.
+const PICKUP_HINTS = { energy: 'Energy refilled', token: '+1 flip' };
+const PICKUP_HINT_COUNT = 3;
+const HINT_TIME = 1.8;
+let toast = null; // { text, until } in ball.time
+
+function pickupHint(kind) {
+  if (mode === 'tutorial') return;
+  let seen = {};
+  try { seen = JSON.parse(localStorage.getItem('mirrorline.hints')) || {}; } catch (e) {}
+  const n = seen[kind] || 0;
+  if (n >= PICKUP_HINT_COUNT) return;
+  seen[kind] = n + 1;
+  try { localStorage.setItem('mirrorline.hints', JSON.stringify(seen)); } catch (e) {}
+  toast = { text: PICKUP_HINTS[kind], until: ball.time + HINT_TIME };
+}
+
+function die(kind) {
+  const c = ballCenter();
+  ball.dead = { kind, t: 0, x: c.x, y: c.y, side: ball.side };
+  ball.v = 0;
+  ball.air = null;
+  keys.left = keys.right = false;
+  if (ball.dist > world.best) { world.newBest = true; saveBest(ball.dist); }
+}
+
 // ---- Rendering ------------------------------------------------------------
 const canvas = document.getElementById('game');
 const ctx = canvas.getContext('2d');
@@ -434,8 +644,7 @@ window.addEventListener('resize', resize);
 
 // Trace the line from x0 to x1, then close the shape off at y = edge.
 function traceSide(x0, x1, edge) {
-  let k0 = 0;
-  while (k0 < P.length - 1 && P[k0 + 1].x < x0) k0++;
+  const k0 = segFromX(x0);
   let k1 = k0;
   while (k1 < P.length - 1 && P[k1].x <= x1) k1++;
   ctx.beginPath();
@@ -449,8 +658,7 @@ function traceSide(x0, x1, edge) {
 function render() {
   const viewW = canvas.width / scale;
   const c = ballCenter();
-  const lastX = level.pts[level.pts.length - 1][0];
-  const camX = Math.max(0, Math.min(c.x - viewW * 0.35, lastX - viewW));
+  const camX = Math.max(0, Math.min(c.x - viewW * 0.35, world.track.x - viewW));
 
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   ctx.fillStyle = '#fff';
@@ -460,54 +668,250 @@ function render() {
 
   // Black side: everything below the line.
   traceSide(camX - 50, camX + viewW + 50, FAR_BELOW);
-  ctx.fillStyle = '#000';
+  ctx.fillStyle = INK;
   ctx.fill();
 
-  drawGoal();
-
-  for (const rock of rocks) {
-    const rc = centerAt(rock.s, ROCK_R, rock.side);
-    ctx.fillStyle = '#7d7d7d';
-    ctx.beginPath();
-    ctx.arc(rc.x, rc.y, ROCK_R, 0, Math.PI * 2);
-    ctx.fill();
-  }
+  drawEndless(camX, camX + viewW);
 
   // Draw each side clipped to its own world, so while crossing the line the
   // ball is black in the white world and white in the black world.
-  if (!ball.inside && !onTitle()) { // the ball arrives when play starts
+  if (ball.dead) drawDead();
+  else if (!onTitle()) { // the ball arrives when play starts
     drawBallInSide(c.x, c.y, 1);
     drawBallInSide(c.x, c.y, -1);
+    if (ball.stall > 0.8 || (ball.tokens === 0 && ball.idle > 2)) {
+      ctx.strokeStyle = '#8a8a8a';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.arc(c.x, c.y, R + 8 + 4 * Math.sin(ball.time * 14), 0, Math.PI * 2);
+      ctx.stroke();
+    }
   }
 
   updateHud();
 }
 
-// The goal: a still grey band running top to bottom. The ball rolls over it
-// and vanishes at its far edge.
-function drawGoal() {
-  ctx.fillStyle = '#8a8a8a';
-  ctx.fillRect(goalEdge, FAR_ABOVE, GOAL_W, FAR_BELOW - FAR_ABOVE);
-}
-
-function drawBallInSide(cx, cy, side) {
+function drawBallInSide(cx, cy, side, rx = R, ry = R, notch = true) {
   ctx.save();
-  ctx.beginPath();
-  ctx.rect(-5000, FAR_ABOVE, goalEnd + 5000, FAR_BELOW - FAR_ABOVE);
-  ctx.clip();
   traceSide(cx - R * 4, cx + R * 4, side > 0 ? FAR_ABOVE : FAR_BELOW);
   ctx.clip();
-  ctx.fillStyle = side > 0 ? '#000' : '#fff';
+  ctx.fillStyle = side > 0 ? INK : '#fff';
   ctx.beginPath();
-  ctx.arc(cx, cy, R, 0, Math.PI * 2);
+  ctx.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2);
+  ctx.fill();
+  if (!notch) { ctx.restore(); return; }
+  ctx.fillStyle = side > 0 ? '#fff' : INK;
+  ctx.beginPath();
+  ctx.arc(cx + Math.sin(ball.spin) * R * 0.58, cy - Math.cos(ball.spin) * R * 0.58, R * 0.2, 0, Math.PI * 2);
   ctx.fill();
   ctx.restore();
+}
+
+// ---- Endless drawing ------------------------------------------------------
+const GREY = '#8a8a8a';
+
+function drawEndless(x0, x1) {
+  const t = ball.time;
+  for (const g of world.gaps) {
+    if (g.x1 < x0 || g.x0 > x1) continue;
+    ctx.fillStyle = '#b9b9b6';
+    ctx.fillRect(g.x0, FAR_ABOVE, g.x1 - g.x0, FAR_BELOW - FAR_ABOVE);
+  }
+  if (world.best > 0) {
+    const bx = world.startX + world.best / M_PER_UNIT;
+    if (bx > x0 && bx < x1 + 200) {
+      ctx.strokeStyle = GREY;
+      ctx.lineWidth = 2;
+      ctx.setLineDash([8, 8]);
+      ctx.beginPath();
+      ctx.moveTo(bx, FAR_ABOVE);
+      ctx.lineTo(bx, FAR_BELOW);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.fillStyle = GREY;
+      ctx.font = '600 15px "Instrument Sans", sans-serif';
+      ctx.fillText(`best ${Math.floor(world.best)} m`, bx + 8, 90);
+    }
+  }
+  for (const it of world.items) {
+    if (it.taken || it.x < x0 - 200 || it.x > x1 + 200) continue;
+    const fg = it.side > 0 ? INK : '#fff', bg = it.side > 0 ? '#fff' : INK;
+    ctx.save();
+    if (it.kind === 'roller') { drawRoller(it); ctx.restore(); continue; }
+    ctx.translate(it.x, it.y);
+    ctx.scale(1, -it.side); // local +y points away from the line, into its world
+    switch (it.kind) {
+      case 'cactus': drawCactus(fg); break;
+      case 'bomb': drawBomb(fg, bg, t); break;
+      case 'saw': drawSaw(fg, bg, t); break;
+      case 'energy': {
+        const b = R + 3 * Math.sin(t * 4 + it.x);
+        ctx.fillStyle = fg;
+        diamond(0, b, 13); ctx.fill();
+        ctx.fillStyle = bg;
+        diamond(0, b, 6); ctx.fill();
+        break;
+      }
+      case 'token': {
+        const b = R + 3 * Math.sin(t * 4 + it.x);
+        ctx.fillStyle = bg;
+        ctx.beginPath(); ctx.arc(0, b, 12, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = fg;
+        ctx.beginPath(); ctx.arc(0, b, 12, 0, Math.PI); ctx.fill();
+        ctx.strokeStyle = fg; ctx.lineWidth = 3;
+        ctx.beginPath(); ctx.arc(0, b, 12, 0, Math.PI * 2); ctx.stroke();
+        break;
+      }
+      case 'shutter': {
+        const o = shutterOpen(it) * 150;
+        ctx.fillStyle = GREY;
+        ctx.fillRect(-GATE_HALF, o, GATE_HALF * 2, 170);
+        ctx.fillRect(-GATE_HALF, -o - 170, GATE_HALF * 2, 170);
+        break;
+      }
+      case 'toll': {
+        ctx.fillStyle = GREY;
+        ctx.globalAlpha = it.paid ? 0.25 : 1;
+        ctx.fillRect(-GATE_HALF, -190, GATE_HALF * 2, 380);
+        ctx.globalAlpha = 1;
+        if (!it.paid) {
+          ctx.fillStyle = '#fff';
+          ctx.beginPath(); ctx.arc(0, 110, 13, 0, Math.PI * 2); ctx.fill();
+          ctx.fillStyle = INK;
+          ctx.beginPath(); ctx.arc(0, 110, 13, Math.PI, Math.PI * 2); ctx.fill();
+        }
+        break;
+      }
+      case 'turnstile': {
+        ctx.rotate(t * 2);
+        ctx.fillStyle = GREY;
+        ctx.fillRect(-4, -70, 8, 140);
+        ctx.fillRect(-70, -4, 140, 8);
+        ctx.beginPath(); ctx.arc(0, 0, 9, 0, Math.PI * 2); ctx.fill();
+        break;
+      }
+    }
+    ctx.restore();
+  }
+}
+
+function diamond(x, y, r) {
+  ctx.beginPath();
+  ctx.moveTo(x, y - r); ctx.lineTo(x + r, y); ctx.lineTo(x, y + r); ctx.lineTo(x - r, y);
+  ctx.closePath();
+}
+
+function drawCactus(fg) {
+  ctx.fillStyle = fg;
+  ctx.beginPath();
+  ctx.roundRect(-12, 0, 24, 70, [0, 0, 12, 12]);
+  ctx.roundRect(-30, 30, 10, 26, [0, 0, 5, 5]);
+  ctx.rect(-22, 30, 10, 10);
+  ctx.roundRect(20, 38, 10, 22, [0, 0, 5, 5]);
+  ctx.rect(12, 38, 10, 10);
+  ctx.fill();
+  ctx.strokeStyle = fg;
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  for (const [x, y, dx, dy] of [[-12, 20, -6, 2], [-12, 52, -6, 2], [12, 26, 6, 2], [12, 62, 6, 2], [0, 70, 0, 6], [-30, 50, -6, 2], [30, 54, 6, 2]]) {
+    ctx.moveTo(x, y); ctx.lineTo(x + dx, y + dy);
+  }
+  ctx.stroke();
+}
+
+function drawBomb(fg, bg, t) {
+  ctx.fillStyle = fg;
+  ctx.beginPath(); ctx.arc(0, 24, 22, 0, Math.PI * 2); ctx.fill();
+  ctx.fillRect(4, 40, 10, 9);
+  ctx.strokeStyle = fg; ctx.lineWidth = 2.5;
+  ctx.beginPath(); ctx.moveTo(10, 48); ctx.quadraticCurveTo(16, 60, 24, 58); ctx.stroke();
+  ctx.fillStyle = bg; ctx.globalAlpha = 0.35;
+  ctx.beginPath(); ctx.arc(-8, 32, 5, 0, Math.PI * 2); ctx.fill();
+  const f = 0.6 + 0.4 * Math.sin(t * 40);
+  ctx.fillStyle = GREY; ctx.globalAlpha = 0.25 + 0.2 * f;
+  ctx.beginPath(); ctx.arc(25, 59, 9 * f + 4, 0, Math.PI * 2); ctx.fill();
+  ctx.globalAlpha = 1;
+  ctx.strokeStyle = fg; ctx.lineWidth = 2;
+  ctx.beginPath();
+  for (let i = 0; i < 6; i++) {
+    const a = i * Math.PI / 3 + t * 9, len = 4 + 5 * ((Math.sin(t * 31 + i * 7) + 1) / 2);
+    ctx.moveTo(25 + Math.cos(a) * 3, 59 + Math.sin(a) * 3);
+    ctx.lineTo(25 + Math.cos(a) * len * 1.6, 59 + Math.sin(a) * len * 1.6);
+  }
+  ctx.stroke();
+}
+
+function drawSaw(fg, bg, t) {
+  ctx.beginPath(); ctx.rect(-SAW_R - 4, 0, SAW_R * 2 + 8, SAW_R + 4); ctx.clip();
+  ctx.rotate(t * 7);
+  ctx.fillStyle = fg;
+  ctx.beginPath();
+  for (let i = 0; i < 24; i++) {
+    const a = i * Math.PI / 12, r = i % 2 ? SAW_R - 8 : SAW_R;
+    ctx.lineTo(Math.cos(a) * r, Math.sin(a) * r);
+  }
+  ctx.closePath(); ctx.fill();
+  ctx.fillStyle = bg;
+  ctx.beginPath(); ctx.arc(0, 0, 7, 0, Math.PI * 2); ctx.fill();
+}
+
+function drawRoller(it) {
+  if (it.s == null) { it.s = sFromX(it.x); it.v = 0; }
+  const p = centerAt(it.s, ROLLER_R, it.side);
+  ctx.fillStyle = '#7d7d7d';
+  ctx.beginPath(); ctx.arc(p.x, p.y, ROLLER_R, 0, Math.PI * 2); ctx.fill();
+  const a = it.spin || 0;
+  ctx.fillStyle = '#fff';
+  ctx.beginPath(); ctx.arc(p.x + Math.sin(a) * 22, p.y - Math.cos(a) * 22, 5, 0, Math.PI * 2); ctx.fill();
+}
+
+// The run's end: go flat, blow up, fall through, or fade out.
+function drawDead() {
+  const d = ball.dead, sd = d.side, t = d.t;
+  if (d.kind === 'flat') {
+    const e = Math.min(1, t / 0.7);
+    const rx = R * (1 + 0.9 * e), ry = R * Math.max(0.15, 1 - 0.85 * e);
+    const cy = d.y + sd * (R - ry);
+    drawBallInSide(d.x, cy, 1, rx, ry, false);
+    drawBallInSide(d.x, cy, -1, rx, ry, false);
+    if (t < 1) {
+      ctx.fillStyle = GREY;
+      for (let i = 0; i < 5; i++) {
+        const u = Math.min(1, t * 1.4 + i * 0.08);
+        ctx.globalAlpha = 1 - u;
+        ctx.beginPath();
+        ctx.arc(d.x - R * 0.8 - u * (20 + i * 8), d.y - sd * (u * (18 + i * 7)), 4 + u * 6, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.globalAlpha = 1;
+    }
+  } else if (d.kind === 'boom' || d.kind === 'pop') {
+    ctx.strokeStyle = GREY;
+    ctx.fillStyle = GREY;
+    ctx.globalAlpha = Math.max(0, 1 - t);
+    ctx.lineWidth = 6;
+    ctx.beginPath(); ctx.arc(d.x, d.y, 20 + t * 260, 0, Math.PI * 2); ctx.stroke();
+    for (let i = 0; i < 12; i++) {
+      const a = i * Math.PI / 6 + 0.3;
+      ctx.beginPath(); ctx.arc(d.x + Math.cos(a) * t * 180, d.y + Math.sin(a) * t * 180, 5, 0, Math.PI * 2); ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+  } else if (d.kind === 'fall') {
+    const k = Math.max(0.2, 1 - t * 0.6);
+    const y = d.y + sd * 700 * t * t;
+    drawBallInSide(d.x, y, 1, R * k, R * k, false);
+    drawBallInSide(d.x, y, -1, R * k, R * k, false);
+  } else {
+    ctx.globalAlpha = Math.max(0.25, 1 - t);
+    drawBallInSide(d.x, d.y, 1);
+    drawBallInSide(d.x, d.y, -1);
+    ctx.globalAlpha = 1;
+  }
 }
 
 // ---- HUD ------------------------------------------------------------------
 const $ = (id) => document.getElementById(id);
 const hud = {
-  flips: $('flips'),
   time: $('time'),
   levelName: $('level-name'),
   levelNum: $('level-num'),
@@ -517,11 +921,18 @@ const hud = {
   pauseBtn: $('pause-btn'),
   done: $('done'),
   doneTitle: $('done-title'),
-  doneFlips: $('done-flips'),
-  donePar: $('done-par'),
+  doneDist: $('done-dist'),
+  doneBest: $('done-best'),
   doneTime: $('done-time'),
-  next: $('next'),
+  energy: $('energy'),
+  energyFill: $('energy-fill'),
+  tokens: $('tokens'),
+  hint: $('hint'),
+  skip: $('skip'),
 };
+const TOKEN_ICON = '<svg width="22" height="22" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="8" fill="none" stroke="currentColor" stroke-width="2.5"/><path d="M2 10a8 8 0 0 1 16 0z" fill="currentColor"/></svg>';
+const NO_TOKEN_ICON = '<svg width="22" height="22" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="8" fill="none" stroke="currentColor" stroke-width="2" stroke-dasharray="3 3" opacity="0.6"/></svg>';
+const DEATH_TITLES = { pop: 'Popped', flat: 'Flattened', boom: 'Blown up', fall: 'Fell through', stall: 'Out of energy', stuck: 'Stuck' };
 let shown = {};
 
 function formatTime(s) {
@@ -534,40 +945,35 @@ function setText(el, key, value) {
 }
 
 function updateHud() {
-  setText(hud.flips, 'flips', String(ball.flips));
+  const tut = mode === 'tutorial';
+  hud.skip.hidden = !tut;
+  const text = tut ? currentHint() : toast && ball.time < toast.until && !ball.dead ? toast.text : '';
+  hud.hint.hidden = !text;
+  setText(hud.hint, 'hint', text);
+  hud.energyFill.style.width = `${Math.round(ball.energy * 100)}%`;
+  if (shown.tokens !== ball.tokens) {
+    hud.tokens.innerHTML = ball.tokens ? TOKEN_ICON.repeat(ball.tokens) : NO_TOKEN_ICON;
+    shown.tokens = ball.tokens;
+  }
   setText(hud.time, 'time', formatTime(ball.time));
-  setText(hud.levelName, 'levelName', level.name);
-  setText(hud.levelNum, 'levelNum', `level ${levelIndex + 1} of ${LEVELS.length}`);
-  const done = ball.inside;
+  if (mode === 'tutorial') {
+    setText(hud.levelName, 'levelName', 'Practice');
+    setText(hud.levelNum, 'levelNum', 'how to play');
+  } else {
+    setText(hud.levelName, 'levelName', `${Math.floor(ball.dist)} m`);
+    setText(hud.levelNum, 'levelNum', `endless · best ${Math.floor(Math.max(world.best, ball.dist))} m`);
+  }
+  const done = !!ball.dead && ball.dead.t > DEATH_TIME;
   if (shown.done !== done) {
     hud.done.hidden = !done;
     shown.done = done;
     if (done) {
-      const lastLevel = levelIndex === LEVELS.length - 1;
-      hud.doneTitle.textContent = lastLevel ? 'All levels complete' : `Level ${levelIndex + 1} complete`;
-      hud.doneFlips.textContent = `${ball.flips} ${ball.flips === 1 ? 'flip' : 'flips'}`;
-      hud.donePar.textContent = `par ${level.par}`;
+      hud.doneTitle.textContent = DEATH_TITLES[ball.dead.kind];
       hud.doneTime.textContent = formatTime(ball.time);
-      hud.next.hidden = lastLevel;
-      if (!lastLevel) saveProgress(levelIndex + 1);
+      hud.doneDist.textContent = `${Math.floor(ball.dist)} m`;
+      hud.doneBest.textContent = world.newBest ? 'new best' : `best ${Math.floor(world.best)} m`;
     }
   }
-}
-
-// Remember the furthest level reached. Storage can be unavailable; the game
-// works without it.
-function saveProgress(i) {
-  try { if (i > loadProgress()) localStorage.setItem('mirrorline.level', String(i)); } catch (e) {}
-}
-function loadProgress() {
-  try { return Math.min(LEVELS.length - 1, parseInt(localStorage.getItem('mirrorline.level'), 10) || 0); } catch (e) { return 0; }
-}
-
-function playLevel(i) {
-  loadLevel(i);
-  reset();
-  keys.left = keys.right = false;
-  last = performance.now();
 }
 
 const title = $('title');
@@ -575,7 +981,7 @@ function onTitle() { return !title.hidden; }
 function playing() { return !onTitle() && !title.classList.contains('leaving'); }
 function paused() { return !hud.help.hidden || !hud.pause.hidden || !playing(); }
 
-function start() {
+function start(tutorial = !tutorialSeen()) {
   if (title.classList.contains('leaving')) return;
   title.classList.add('leaving');
   document.body.classList.add('playing');
@@ -585,7 +991,7 @@ function start() {
     begun = true;
     title.hidden = true;
     title.classList.remove('leaving');
-    playLevel(loadProgress());
+    if (tutorial) playTutorial(); else playEndless();
   };
   title.addEventListener('animationend', begin, { once: true });
   setTimeout(begin, 600); // in case the animation never runs
@@ -599,32 +1005,35 @@ function toggleHelp(open = hud.help.hidden) {
 }
 
 function togglePause(open = hud.pause.hidden) {
-  if (open && (!playing() || ball.won)) return;
+  if (open && (!playing() || ball.dead)) return;
   hud.pause.hidden = !open;
   hud.pauseBtn.setAttribute('aria-pressed', String(open));
   keys.left = keys.right = false;
   last = performance.now();
 }
 
-function restart() { togglePause(false); reset(); }
-function nextLevel() { if (levelIndex < LEVELS.length - 1) playLevel(levelIndex + 1); }
+function restart() {
+  togglePause(false);
+  if (mode === 'tutorial') playTutorial(); else playEndless();
+}
 
 // Blur after clicking so Space flips the ball instead of re-pressing the button.
 function onClick(id, fn) {
   $(id).addEventListener('click', (e) => { e.currentTarget.blur(); fn(); });
 }
-onClick('start', start);
-onClick('title-help', () => toggleHelp(true));
+onClick('start', () => start());
+onClick('title-help', () => start(true));
+onClick('skip', finishTutorial);
 onClick('help-btn', () => toggleHelp());
 onClick('help-close', () => toggleHelp(false));
 onClick('pause-btn', () => togglePause());
 onClick('resume', () => togglePause(false));
 onClick('pause-restart', restart);
-onClick('replay', reset);
-onClick('next', nextLevel);
+onClick('replay', restart);
 
 // ---- Input ----------------------------------------------------------------
 window.addEventListener('keydown', (e) => {
+  if (onTitle() && e.code === 'KeyH') { start(true); e.preventDefault(); return; }
   if (e.code === 'KeyH' || e.key === '?') { toggleHelp(); e.preventDefault(); return; }
   if (!hud.help.hidden) {
     if (e.code === 'Escape' || e.code === 'Space' || e.code === 'Enter') { toggleHelp(false); e.preventDefault(); }
@@ -636,11 +1045,9 @@ window.addEventListener('keydown', (e) => {
   }
   if (e.code === 'KeyP' || e.code === 'Escape') { togglePause(); e.preventDefault(); return; }
   if (e.code === 'KeyR') { restart(); e.preventDefault(); return; }
+  if (mode === 'tutorial' && e.code === 'KeyS') { finishTutorial(); e.preventDefault(); return; }
   if (!hud.pause.hidden) return;
-  if (ball.inside && (e.code === 'Enter' || e.code === 'KeyN')) { nextLevel(); e.preventDefault(); return; }
-  // Number keys jump straight to a level, handy while designing.
-  const n = parseInt(e.key, 10);
-  if (n >= 1 && n <= LEVELS.length) { playLevel(n - 1); e.preventDefault(); return; }
+  if (ball.dead && ball.dead.t > DEATH_TIME && (e.code === 'Enter' || e.code === 'Space')) { restart(); e.preventDefault(); return; }
   if (e.code === 'ArrowLeft') keys.left = true;
   else if (e.code === 'ArrowRight') keys.right = true;
   else if (e.code === 'Space') { if (!e.repeat) flip(); }
@@ -693,9 +1100,8 @@ function frame(now) {
 }
 
 resize();
-loadLevel(loadProgress());
-reset();
+playEndless();
 requestAnimationFrame(frame);
 
 // Exposed for quick tweaking from the console.
-window.mirrorline = { get ball() { return ball; }, LEVELS, playLevel, reset, step, flip, keys, ballCenter, sFromX };
+window.mirrorline = { get ball() { return ball; }, get world() { return world; }, playEndless, playTutorial, reset, step, flip, keys, ballCenter, sFromX };
