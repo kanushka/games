@@ -33,3 +33,9 @@ A seeded run built from chunks, harder as distance grows.
 | Timed shutter | Doors open and close on a beat; closed = wall |
 | Toll gate | Costs one flip token to pass; none left = wall |
 | Turnstile | Forces a free flip as you pass |
+
+## Share card
+
+Runs of 1 km or more get a Share button on the game-over banner. It draws a 1080×1350 (4:5) card in `share.js`:
+distance on white, the line where the run ended with the ball, time and URL on black. Portrait fills the screen in
+the phone apps Web Share hands the file to; desktop falls back to downloading the PNG and copying the link.
