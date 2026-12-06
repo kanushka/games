@@ -1,0 +1,8 @@
+# Copy to .dev.vars for `wrangler pages dev`. Never commit .dev.vars.
+# DEV_AUTH=1 accepts "Bearer dev:<name>" tokens, only on localhost.
+DEV_AUTH=1
+# Cloudflare's published Turnstile test keys (always pass).
+TURNSTILE_SITE_KEY=1x00000000000000000000AA
+TURNSTILE_SECRET=1x0000000000000000000000000000000AA
+# Leave empty to use dev sign-in; set it to try real Google sign-in on localhost.
+FIREBASE_API_KEY=

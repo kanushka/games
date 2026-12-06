@@ -219,6 +219,7 @@ function ballCenter() {
 function step(dt) {
   if (paused()) return;
   if (ball.dead) { ball.dead.t += dt; return; }
+  record(false);
   ball.flipT += dt / FLIP_TIME;
   if (ball.wantFlip > 0) {
     ball.wantFlip -= dt;
@@ -425,13 +426,29 @@ function playEndless(seed = (Math.random() * 2 ** 32) >>> 0, forced = []) {
   mode = 'endless';
   toast = null;
   const track = new Track().flat(700);
-  world = { track, rng: mulberry32(seed), items: [], gaps: [], lastChunk: null, best: loadBest(), forced: [...forced] };
+  world = { track, seed, rng: mulberry32(seed), items: [], gaps: [], lastChunk: null, best: loadBest(), forced: [...forced] };
+  rec = { n: 0, keys: 0, log: [] };
   buildP(track.pts);
   extendWorld(6000);
   reset();
   world.startX = ballCenter().x;
   keys.left = keys.right = false;
   last = performance.now();
+}
+
+// Inputs per physics substep, so a run can be replayed from seed + log.
+// Each entry is "<substep in base 36>.<bits>": 1 left, 2 right, 4 flip pressed.
+let rec = null;
+function record(flipped) {
+  if (!rec || mode !== 'endless') return;
+  const k = (keys.left ? 1 : 0) | (keys.right ? 2 : 0);
+  if (flipped || k !== rec.keys) rec.log.push(`${rec.n.toString(36)}.${k | (flipped ? 4 : 0)}`);
+  rec.keys = k;
+  if (!flipped) rec.n++;
+}
+function pressFlip() {
+  record(true);
+  flip();
 }
 
 function loadBest() {
@@ -626,6 +643,11 @@ function die(kind) {
   ball.air = null;
   keys.left = keys.right = false;
   if (ball.dist > world.best) { world.newBest = true; saveBest(ball.dist); }
+  if (mode === 'endless' && rec) {
+    window.dispatchEvent(new CustomEvent('mirrorline:run', {
+      detail: { distance: ball.dist, duration: ball.time, seed: world.seed, inputs: rec.log.join(' ') },
+    }));
+  }
 }
 
 // ---- Rendering ------------------------------------------------------------
@@ -1055,7 +1077,7 @@ window.addEventListener('keydown', (e) => {
   if (ball.dead && ball.dead.t > DEATH_TIME && (e.code === 'Enter' || e.code === 'Space')) { restart(); e.preventDefault(); return; }
   if (e.code === 'ArrowLeft') keys.left = true;
   else if (e.code === 'ArrowRight') keys.right = true;
-  else if (e.code === 'Space') { if (!e.repeat) flip(); }
+  else if (e.code === 'Space') { if (!e.repeat) pressFlip(); }
   else return;
   e.preventDefault();
 });
@@ -1086,7 +1108,7 @@ function holdButton(id, key) {
 }
 holdButton('touch-left', 'left');
 holdButton('touch-right', 'right');
-press($('touch-flip'), () => { if (!paused()) flip(); });
+press($('touch-flip'), () => { if (!paused()) pressFlip(); });
 $('game').addEventListener('contextmenu', (e) => e.preventDefault());
 
 // Pause when the tab is hidden.
