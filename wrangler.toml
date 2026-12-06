@@ -2,8 +2,13 @@ name = "games"
 pages_build_output_dir = "."
 compatibility_date = "2025-09-01"
 
+[vars]
+FIREBASE_PROJECT_ID = "kanushka-games"
+FIREBASE_AUTH_DOMAIN = "kanushka-games.firebaseapp.com"
+FIREBASE_APP_ID = "1:161190576085:web:15e4e0a2af4cbe3daa475c"
+
 [[d1_databases]]
 binding = "DB"
 database_name = "games"
-database_id = "REPLACE_WITH_D1_DATABASE_ID"
+database_id = "a99855f9-ac04-4e05-b731-4c9936abbafc"
 migrations_dir = "migrations"

@@ -29,18 +29,15 @@ With `DEV_AUTH=1` and no Firebase vars, sign-in asks for a dev name instead of G
 
 ### Setup
 
-Firebase console:
+Done: Firebase project `kanushka-games` (Google sign-in on, `games.kanushka.com` authorized, web app registered), D1 `games` created and migrated, Turnstile widget `games.kanushka.com` (Managed). Public Firebase IDs and the D1 binding live in `wrangler.toml`.
 
-1. Create a project (Analytics not needed).
-2. Authentication → Sign-in method → Google → Enable, pick a support email, Save.
-3. Authentication → Settings → Authorized domains → add `games.kanushka.com` (`localhost` is there already).
-4. Project settings → General → Your apps → add a Web app (no Hosting). Note `apiKey`, `authDomain`, `projectId`, `appId`.
+Secrets, set once on the Pages project (dashboard → `games` → Settings → Variables and Secrets → Production, type Secret, or the commands below):
 
-Cloudflare:
+- `FIREBASE_API_KEY` — Firebase console → Project settings → Your apps → web app config `apiKey`
+- `TURNSTILE_SITE_KEY`, `TURNSTILE_SECRET` — Cloudflare → Turnstile → `games.kanushka.com` widget
 
-1. `npx wrangler@4 d1 create games`, then put the printed `database_id` in `wrangler.toml`.
-2. `npx wrangler@4 d1 migrations apply games --remote`
-3. Turnstile → Add widget: hostname `games.kanushka.com`, mode Invisible. Note the site key and secret key.
-4. Pages project `games` → Settings → Variables and Secrets (Production), all as Secret type: `FIREBASE_PROJECT_ID`, `FIREBASE_API_KEY`, `FIREBASE_AUTH_DOMAIN`, `FIREBASE_APP_ID`, `TURNSTILE_SITE_KEY`, `TURNSTILE_SECRET`. Never set `DEV_AUTH` there.
+```bash
+npx wrangler@4 pages secret put FIREBASE_API_KEY --project-name games
+```
 
-The D1 binding comes from `wrangler.toml`, so there is no binding to add in the dashboard.
+Never set `DEV_AUTH` in production.
