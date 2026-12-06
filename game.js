@@ -356,9 +356,9 @@ function segDir(k) {
 let mode = 'endless'; // or 'tutorial'
 let world = null; // { track, rng, items, gaps, lastChunk, best, startX }
 
-const START_TOKENS = 5;
-const MAX_TOKENS = 9;
-const DRAIN = 0.1;        // energy per second of pushing
+const START_TOKENS = 8;
+const MAX_TOKENS = 10;
+const DRAIN = 0.08;      // energy per second of pushing
 const REFILL = 1.2e-6;    // energy per unit of gravity's work
 const GAP_SPEED = 220;    // slower than this over a gap and you fall in
 const M_PER_UNIT = 1 / 20;
@@ -404,9 +404,11 @@ function addChunk() {
   const want = world.forced.shift();
   const forced = want && CHUNKS.find((c) => c.id === want);
   const chunk = forced || pool.find((c) => (pick -= c.w) < 0) || pool[0];
-  // A pickup before the chunk now and then; rarer as it gets harder.
-  if (r() < 0.6 - 0.35 * d) t.spot(160, r() < 0.45 ? 'token' : 'energy', side(r));
+  // A pickup before most chunks early on, mostly flips; rarer as it gets harder.
+  if (r() < 0.8 - 0.45 * d) t.spot(160, r() < 0.65 - 0.25 * d ? 'token' : 'energy', side(r));
   chunk.make(t, r);
+  // Early hills and pits pay back a flip, so learning to cross them isn't a dead end.
+  if ((chunk.id === 'hill' || chunk.id === 'pit') && d < 0.3) t.spot(120, 'token', side(r));
   world.lastChunk = chunk.id;
 }
 

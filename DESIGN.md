@@ -18,7 +18,7 @@ The first few energy and flip pickups in real runs also show a short hint.
 A seeded run built from chunks, harder as distance grows.
 
 - **Energy:** the arrows drain it; rolling faster downhill under gravity refills it. Shards top it up.
-- **Flip tokens:** each flip costs one; token pickups give them back.
+- **Flip tokens:** start with 8 (max 10); each flip costs one; token pickups give them back. Early on most pickups are flips, and each hill or pit pays one back.
 - **Fail:** touch a hazard on your side, fall into a gap, stall with no energy, or get nowhere for 6 s with no flips left.
 - **Score:** distance. The best run shows as a dashed ghost line.
 
