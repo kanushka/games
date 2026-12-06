@@ -350,6 +350,11 @@
   </button>
   <button id="help-btn" aria-controls="help" aria-expanded="false" aria-label="How to play">?</button>
 
+  <nav class="title-bar" aria-label="Kanushka Games">
+    <a class="home-link" href="/"><img src="/icons/logo.svg" alt="" width="28" height="28"><span>← Games</span></a>
+    <div class="account-chip" id="title-account" hidden></div>
+  </nav>
+
   <div class="title" id="title">
     <div class="above">
       <p class="tagline">Two worlds. One line.</p>
@@ -394,8 +399,11 @@
       <div class="actions">
         <button class="primary" id="resume">Resume</button>
         <button id="pause-restart">New run</button>
+        <button class="board-open" hidden>Leaderboard</button>
+        <a class="nav-link" href="/">← Games</a>
       </div>
     </div>
+    <div class="board-line" id="pause-account" hidden></div>
   </div>
 
   <div class="banner" id="done" role="status" hidden>
