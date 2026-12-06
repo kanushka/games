@@ -44,6 +44,8 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Unbounded:wght@400;700&family=Instrument+Sans:wght@400;600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="board.css">
+  <script type="module" src="board.js"></script>
   <style>
     :root {
       --ink: #1c1c1c;
@@ -358,6 +360,7 @@
       <div class="actions">
         <button class="primary" id="start">Play <kbd>Space</kbd></button>
         <button id="title-help">How to play <kbd>H</kbd></button>
+        <button class="board-open" hidden>Leaderboard <kbd>L</kbd></button>
       </div>
     </div>
   </div>
@@ -405,6 +408,7 @@
         <button class="primary" id="replay">Play again</button>
       </div>
     </div>
+    <div class="board-line" id="done-board" hidden></div>
   </div>
 
   <script src="game.js"></script>

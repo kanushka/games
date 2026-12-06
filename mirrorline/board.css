@@ -1,0 +1,52 @@
+.board-open[hidden], .board-line[hidden], .board[hidden] { display: none; }
+
+/* Game-over: a thin strip under the banner. */
+.board-line {
+  display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 8px 16px;
+  padding: 10px 24px 14px;
+  background: var(--soot); color: var(--mid);
+  border-top: 1px solid #333;
+  font: 400 15px var(--text);
+  text-align: center;
+}
+.board-line b { color: var(--paper); font-weight: 600; }
+.banner .board-line button { padding: 6px 14px; font-size: 14px; }
+.board-ts:empty { display: none; }
+
+/* Leaderboard: the help card, split by the line. */
+.board {
+  position: fixed; inset: 0; z-index: 10;
+  display: grid; place-items: center;
+  background: rgba(128, 128, 128, 0.35);
+  font-family: var(--text);
+}
+.board-card { width: min(460px, calc(100vw - 32px)); }
+.board-card .above { padding-bottom: 18px; }
+.board-tabs { display: flex; gap: 8px; margin-top: 14px; }
+.board .board-tabs button {
+  background: transparent; color: var(--ink); border: 1.5px solid var(--ink);
+  padding: 6px 14px; font-size: 14px;
+}
+.board .board-tabs button[aria-selected="true"] { background: var(--ink); color: var(--paper); }
+.board-rows {
+  list-style: none; margin: 0 0 18px; padding: 0;
+  max-height: min(46vh, 420px); overflow-y: auto;
+  font-variant-numeric: tabular-nums;
+}
+.board .board-rows li {
+  display: grid; grid-template-columns: 2.6em 1fr auto; gap: 10px; align-items: baseline;
+  padding: 7px 10px; border-radius: 10px; font-size: 16px;
+}
+.board-rows .rank { color: var(--mid); font-size: 14px; }
+.board-rows .nick { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.board-rows .dist { font: 400 15px var(--display); }
+.board-rows li.me { background: var(--paper); color: var(--ink); }
+.board-rows li.me .rank { color: var(--ink); }
+.board-rows li.board-gap, .board-rows li.board-note { display: block; color: var(--mid); text-align: center; }
+.board-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 12px; }
+.board-who { flex: 1 1 100%; color: var(--mid); font-size: 14px; }
+.board .board-foot button { background: transparent; color: var(--paper); border: 1.5px solid var(--paper); }
+.board .board-foot button.primary { background: var(--paper); color: var(--ink); border: 0; }
+.board button:focus-visible { outline: 3px solid var(--mid); outline-offset: 3px; }
+@media (pointer: coarse) { .board-open kbd { display: none; } }
+.board-msg { display: contents; }

@@ -1,0 +1,11 @@
+# Copy to .dev.vars for `wrangler pages dev`. Never commit .dev.vars.
+# DEV_AUTH=1 accepts "Bearer dev:<name>" tokens, only on localhost.
+DEV_AUTH=1
+# Cloudflare's published Turnstile test keys (always pass).
+TURNSTILE_SITE_KEY=1x00000000000000000000AA
+TURNSTILE_SECRET=1x0000000000000000000000000000000AA
+# From Firebase console > Project settings > Your apps > Web app config.
+FIREBASE_PROJECT_ID=
+FIREBASE_API_KEY=
+FIREBASE_AUTH_DOMAIN=
+FIREBASE_APP_ID=
