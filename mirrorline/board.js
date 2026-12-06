@@ -4,7 +4,7 @@ const acct = window.kgAccount;
 const GAME = 'mirrorline';
 const $ = (id) => document.getElementById(id);
 const line = $('done-board');
-line.innerHTML = '<div class="board-msg"></div><button class="board-open" hidden>Leaderboard</button><div class="board-ts"></div>';
+line.innerHTML = '<div class="board-msg"></div><button class="board-open" hidden>Leaderboard</button><a class="nav-link" href="/">← Games</a><div class="board-ts"></div>';
 const msg = line.querySelector('.board-msg');
 const tsBox = line.querySelector('.board-ts');
 const openers = document.querySelectorAll('.board-open');
@@ -183,7 +183,7 @@ function closeBoard() {
 }
 
 const boardOpen = () => board.el && !board.el.hidden;
-const canOpen = () => !$('title').hidden || !$('done').hidden;
+const canOpen = () => !$('title').hidden || !$('done').hidden || !$('pause').hidden;
 
 // While the board is open the game gets no keys.
 window.addEventListener('keydown', (e) => {
@@ -201,9 +201,42 @@ window.addEventListener('keyup', (e) => { if (boardOpen()) e.stopImmediatePropag
 
 openers.forEach((b) => b.addEventListener('click', () => openBoard(b)));
 
-acct.onChange(renderLine);
+// ---- Account entry points: title screen and pause menu ----------------------
+const chip = $('title-account');
+const pauseLine = $('pause-account');
+
+function renderAccount() {
+  const st = acct.getState();
+  const known = st.status !== 'loading' && st.status !== 'unavailable';
+  chip.hidden = pauseLine.hidden = !known;
+  if (!known) return;
+  if (st.status === 'in') {
+    const who = `<span><i class="who-label">Signed in as </i><b>${esc(st.nickname)}</b></span>`;
+    chip.innerHTML = `${who}<button data-act="signout">Sign out</button>`;
+    pauseLine.innerHTML = `${who}<button class="link-btn" data-act="signout">Sign out</button>`;
+  } else {
+    acct.prepare();
+    chip.innerHTML = '<button class="primary" data-act="signin">Sign in</button>';
+    pauseLine.innerHTML = '<span>Sign in to put your runs on the leaderboard</span><button class="link-btn" data-act="signin">Sign in</button>';
+  }
+}
+
+async function accountAction(e) {
+  const btn = e.target.closest('button[data-act]');
+  if (!btn) return;
+  btn.blur();
+  try {
+    if (btn.dataset.act === 'signout') await acct.signOut();
+    else if (await acct.signIn() && onGameOver() && run && run.status === 'new') post();
+  } catch (err) {}
+}
+chip.addEventListener('click', accountAction);
+pauseLine.addEventListener('click', accountAction);
+
+acct.onChange(() => { renderLine(); renderAccount(); });
 acct.ready().then((st) => {
   const on = st.status !== 'unavailable';
   openers.forEach((b) => { b.hidden = !on; });
   renderLine();
+  renderAccount();
 });

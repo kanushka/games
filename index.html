@@ -10,12 +10,15 @@
   <meta property="og:url" content="https://games.kanushka.com/">
   <meta property="og:title" content="Games by Kanushka">
   <meta property="og:description" content="Small, free games you can play in your browser. No installs, no accounts.">
-  <meta property="og:image" content="https://games.kanushka.com/mirrorline/og.png">
+  <meta property="og:image" content="https://games.kanushka.com/og.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="Kanushka Games logo and name">
   <meta property="og:site_name" content="Games by Kanushka">
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:creator" content="@KanushkaTwi">
-  <link rel="icon" type="image/png" sizes="32x32" href="/icons/favicon-32x32.png">
-  <link rel="icon" type="image/png" sizes="16x16" href="/icons/favicon-16x16.png">
+  <link rel="icon" href="/icons/favicon.ico" sizes="48x48">
+  <link rel="icon" href="/icons/favicon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -46,9 +49,14 @@
     html, body { margin: 0; background: var(--ink); color: var(--paper); font: 17px/1.5 var(--text); }
     body { min-height: 100vh; display: flex; flex-direction: column; }
     header, main, footer { width: min(720px, 100% - 48px); margin: 0 auto; }
-    header { padding: 28px 0; }
-    header a { color: var(--mid); text-decoration: none; font-size: 15px; }
+    header { padding: 28px 0; display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+    header a { color: var(--mid); text-decoration: none; font-size: 15px; white-space: nowrap; }
     header a:hover { color: var(--paper); }
+    .brand { display: flex; align-items: center; gap: 12px; color: var(--paper); }
+    .brand img { width: 36px; height: 36px; border-radius: 8px; box-shadow: 0 0 0 1px #4a4a4a; }
+    .brand span { font: 700 18px/1 var(--display); letter-spacing: -0.01em; color: var(--paper); }
+    .brand span b { font-weight: 400; }
+    @media (max-width: 420px) { header a:not(.brand) { display: none; } }
     h1 { font: 700 clamp(32px, 7vw, 56px)/1.05 var(--display); margin: 32px 0 12px; letter-spacing: -0.02em; }
     .lede { color: var(--mid); margin: 0 0 48px; max-width: 32em; }
     ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 16px; }
@@ -79,7 +87,10 @@
   </style>
 </head>
 <body>
-  <header><a href="https://kanushka.com/">← kanushka.com</a></header>
+  <header>
+    <a class="brand" href="/" aria-label="Kanushka Games home"><img src="/icons/logo.svg" alt="" width="36" height="36"><span>Kanushka <b>Games</b></span></a>
+    <a href="https://kanushka.com/">kanushka.com ↗</a>
+  </header>
   <main>
     <h1>Games</h1>
     <p class="lede">Small games I make in my spare time. Free, and they run in your browser.</p>

@@ -50,3 +50,45 @@
 .board button:focus-visible { outline: 3px solid var(--mid); outline-offset: 3px; }
 @media (pointer: coarse) { .board-open kbd { display: none; } }
 .board-msg { display: contents; }
+
+/* Title screen: a way home and to your account, above the light half. */
+.title-bar {
+  position: fixed; left: 0; right: 0; top: 0; z-index: 2;
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  padding: calc(16px + env(safe-area-inset-top)) 20px 0;
+  font-family: var(--text); color: var(--ink);
+}
+body.playing .title-bar { display: none; }
+.home-link {
+  display: inline-flex; align-items: center; gap: 10px;
+  color: var(--ink); text-decoration: none; font: 600 15px var(--text);
+  padding: 4px 10px 4px 4px; border-radius: 999px;
+}
+.home-link img { display: block; border-radius: 7px; }
+.home-link:hover span, .home-link:focus-visible span { text-decoration: underline; }
+.home-link:focus-visible, .account-chip button:focus-visible, .nav-link:focus-visible { outline: 3px solid var(--mid); outline-offset: 3px; }
+.account-chip[hidden] { display: none; }
+.account-chip { display: flex; align-items: center; gap: 10px; font-size: 14px; }
+.account-chip b { font-weight: 600; }
+.account-chip button {
+  font: 600 14px var(--text); padding: 7px 14px; border-radius: 999px; cursor: pointer;
+  background: transparent; color: var(--ink); border: 1.5px solid var(--ink);
+}
+.account-chip button.primary { background: var(--ink); color: var(--paper); }
+
+/* Pause menu extras. */
+.banner .actions { flex-wrap: wrap; justify-content: center; }
+.nav-link {
+  display: inline-flex; align-items: center;
+  font: 600 15px var(--text); padding: 10px 18px; border-radius: 999px;
+  color: var(--paper); text-decoration: none; border: 1.5px solid transparent;
+}
+.nav-link:hover { border-color: var(--mid); }
+.board-line .nav-link { padding: 6px 10px; font-size: 14px; color: var(--mid); }
+.board-line .nav-link:hover { color: var(--paper); }
+.board-line .link-btn {
+  background: none !important; border: 0 !important; padding: 0 !important;
+  color: var(--paper) !important; text-decoration: underline; font: inherit !important; cursor: pointer;
+}
+.who-label { font-style: normal; }
+@media (max-width: 420px) { .account-chip .who-label { display: none; } }
