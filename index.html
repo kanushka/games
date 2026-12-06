@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Games by Kanushka · Free browser games</title>
+  <meta name="description" content="Small, free games by Kanushka Gayan that you can play in your browser. No installs, no accounts.">
+  <link rel="canonical" href="https://games.kanushka.com/">
+  <meta property="og:type" content="website">
+  <meta property="og:url" content="https://games.kanushka.com/">
+  <meta property="og:title" content="Games by Kanushka">
+  <meta property="og:description" content="Small, free games you can play in your browser. No installs, no accounts.">
+  <meta property="og:image" content="https://games.kanushka.com/mirrorline/og.png">
+  <meta property="og:site_name" content="Games by Kanushka">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:creator" content="@KanushkaTwi">
+  <link rel="icon" type="image/png" sizes="32x32" href="/icons/favicon-32x32.png">
+  <link rel="icon" type="image/png" sizes="16x16" href="/icons/favicon-16x16.png">
+  <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Unbounded:wght@400;700&family=Instrument+Sans:wght@400;600&display=swap" rel="stylesheet">
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "CollectionPage",
+    "name": "Games by Kanushka",
+    "url": "https://games.kanushka.com/",
+    "author": { "@type": "Person", "name": "Kanushka Gayan", "url": "https://kanushka.com/" },
+    "mainEntity": {
+      "@type": "ItemList",
+      "itemListElement": [
+        { "@type": "ListItem", "position": 1, "url": "https://games.kanushka.com/mirrorline/", "name": "Mirrorline" }
+      ]
+    }
+  }
+  </script>
+  <style>
+    :root {
+      --ink: #1c1c1c;
+      --paper: #fff;
+      --mid: #8a8a8a;
+      --display: 'Unbounded', system-ui, sans-serif;
+      --text: 'Instrument Sans', system-ui, sans-serif;
+    }
+    html, body { margin: 0; background: var(--ink); color: var(--paper); font: 17px/1.5 var(--text); }
+    body { min-height: 100vh; display: flex; flex-direction: column; }
+    header, main, footer { width: min(720px, 100% - 48px); margin: 0 auto; }
+    header { padding: 28px 0; }
+    header a { color: var(--mid); text-decoration: none; font-size: 15px; }
+    header a:hover { color: var(--paper); }
+    h1 { font: 700 clamp(32px, 7vw, 56px)/1.05 var(--display); margin: 32px 0 12px; letter-spacing: -0.02em; }
+    .lede { color: var(--mid); margin: 0 0 48px; max-width: 32em; }
+    ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 16px; }
+    .card {
+      display: grid; grid-template-columns: 120px 1fr; gap: 20px; align-items: center;
+      padding: 16px; border: 1px solid #333; border-radius: 14px;
+      color: inherit; text-decoration: none; transition: border-color .2s, background .2s;
+    }
+    .card:hover, .card:focus-visible { border-color: var(--paper); background: #232323; outline: none; }
+    .thumb {
+      height: 80px; border-radius: 8px; position: relative; overflow: hidden;
+      background: linear-gradient(to bottom, #e6e6e6 50%, #1f1f1f 50%);
+    }
+    .thumb::after {
+      content: ""; position: absolute; width: 18px; height: 18px; border-radius: 50%;
+      top: calc(50% - 9px); left: 20%; background: #1f1f1f;
+      animation: roll 3s ease-in-out infinite;
+    }
+    @keyframes roll {
+      0%, 100% { left: 15%; top: calc(50% - 18px); background: #1f1f1f; }
+      50% { left: 70%; top: 50%; background: #e6e6e6; }
+    }
+    @media (prefers-reduced-motion: reduce) { .thumb::after { animation: none; } }
+    .card strong { font: 700 20px/1.2 var(--display); display: block; margin-bottom: 4px; }
+    .card small { color: var(--mid); font-size: 15px; }
+    footer { margin-top: auto; padding: 48px 0 28px; color: var(--mid); font-size: 14px; }
+    footer a { color: inherit; }
+  </style>
+</head>
+<body>
+  <header><a href="https://kanushka.com/">← kanushka.com</a></header>
+  <main>
+    <h1>Games</h1>
+    <p class="lede">Small games I make in my spare time. Free, and they run in your browser.</p>
+    <ul>
+      <li>
+        <a class="card" href="/mirrorline/">
+          <span class="thumb" aria-hidden="true"></span>
+          <span>
+            <strong>Mirrorline</strong>
+            <small>A black and white gravity game. Fall down above the line, fall up below it.</small>
+          </span>
+        </a>
+      </li>
+    </ul>
+  </main>
+  <footer>Made by <a href="https://kanushka.com/">Kanushka Gayan</a></footer>
+</body>
+</html>
