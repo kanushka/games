@@ -498,7 +498,10 @@ function endlessStep(dt, prevS, prevX) {
   if (mode === 'tutorial') return tutorialStep(c);
   ball.stall = !ball.air && Math.abs(ball.v) < 20 && ball.energy <= 0 ? ball.stall + dt : 0;
   if (ball.stall > 3) return die('stall');
-  if (c.x > ball.maxX + 1) { ball.maxX = c.x; ball.idle = 0; } else ball.idle += dt;
+  const ahead = c.x > ball.maxX + 1;
+  if (ahead) ball.maxX = c.x;
+  // Only time spent with no flips counts: going back for a token is fine.
+  ball.idle = ahead || ball.tokens > 0 || ball.flipT < 1 ? 0 : ball.idle + dt;
   // Out of flips and getting nowhere: no way forward is left.
   if (ball.tokens === 0 && ball.idle > STUCK_TIME) die('stuck');
 }
