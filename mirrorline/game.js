@@ -1161,6 +1161,45 @@ onClick('resume', () => togglePause(false));
 onClick('pause-restart', restart);
 onClick('replay', restart);
 
+// ---- Settings -------------------------------------------------------------
+// Sound, music, screen shake (0 off, 1 low, 2 full) and motion. Motion starts
+// reduced when the OS asks for it; reduced motion also turns shake off.
+const SETTINGS_KEY = 'mirrorline.settings';
+const settings = {
+  sound: true, music: true, shake: 1,
+  motion: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'reduced' : 'full',
+};
+try { Object.assign(settings, JSON.parse(localStorage.getItem(SETTINGS_KEY)) || {}); } catch (e) {}
+const reducedMotion = () => settings.motion === 'reduced';
+const shakeLevel = () => (reducedMotion() ? 0 : settings.shake);
+
+function applySettings() {
+  document.body.classList.toggle('rm', reducedMotion());
+  for (const seg of document.querySelectorAll('#settings .seg')) {
+    const val = settings[seg.dataset.set];
+    const v = typeof val === 'boolean' ? (val ? '1' : '0') : String(val);
+    for (const b of seg.querySelectorAll('button')) b.setAttribute('aria-pressed', String(b.dataset.v === v));
+  }
+  window.dispatchEvent(new CustomEvent('mirrorline:settings', { detail: { ...settings } }));
+}
+
+function setSetting(key, value) {
+  settings[key] = value;
+  try { localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings)); } catch (e) {}
+  applySettings();
+}
+
+for (const seg of document.querySelectorAll('#settings .seg')) {
+  seg.addEventListener('click', (e) => {
+    const b = e.target.closest('button');
+    if (!b) return;
+    b.blur();
+    const key = seg.dataset.set, v = b.dataset.v;
+    setSetting(key, key === 'motion' ? v : key === 'shake' ? +v : v === '1');
+  });
+}
+applySettings();
+
 // ---- Input ----------------------------------------------------------------
 window.addEventListener('keydown', (e) => {
   if (onTitle() && e.code === 'KeyH') { start(true); e.preventDefault(); return; }
@@ -1171,6 +1210,12 @@ window.addEventListener('keydown', (e) => {
   }
   if (onTitle()) {
     if (e.code === 'Space' || e.code === 'Enter') { e.preventDefault(); start(); }
+    return;
+  }
+  if (e.code === 'KeyM') {
+    setSetting('sound', !settings.sound);
+    if (ball && !ball.dead && hud.pause.hidden) toast = { text: settings.sound ? 'Sound on' : 'Sound off', until: ball.time + 1.2 };
+    e.preventDefault();
     return;
   }
   if (e.code === 'KeyP' || e.code === 'Escape') { togglePause(); e.preventDefault(); return; }
@@ -1234,4 +1279,4 @@ playEndless();
 requestAnimationFrame(frame);
 
 // Exposed for quick tweaking from the console.
-window.mirrorline = { get ball() { return ball; }, get world() { return world; }, playEndless, playTutorial, reset, step, flip, keys, ballCenter, sFromX };
+window.mirrorline = { get ball() { return ball; }, get world() { return world; }, playEndless, playTutorial, reset, step, flip, pressFlip, keys, ballCenter, sFromX };
