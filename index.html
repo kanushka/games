@@ -80,16 +80,20 @@
       display: block; height: clamp(140px, 30vw, 220px); position: relative; overflow: hidden;
       background: linear-gradient(to bottom, #e6e6e6 50%, #1f1f1f 50%);
     }
-    .thumb::after {
-      content: ""; position: absolute; width: 26px; height: 26px; border-radius: 50%;
-      top: calc(50% - 26px); left: 15%; background: #1f1f1f;
-      animation: roll 4s ease-in-out infinite;
+    .rider {
+      position: absolute; top: 50%; left: 0; width: 26px; height: 26px; margin: -26px 0 0 -13px;
+      border-radius: 50%; background: #fff; mix-blend-mode: difference;
+      animation: ride 4s linear infinite;
     }
-    @keyframes roll {
-      0%, 100% { left: 12%; top: calc(50% - 26px); background: #1f1f1f; }
-      50% { left: 80%; top: 50%; background: #e6e6e6; }
+    @keyframes ride {
+      0% { left: -4%; transform: translateY(0); }
+      40% { transform: translateY(0); }
+      50% { transform: translateY(26px); }
+      80% { transform: translateY(26px); }
+      90% { transform: translateY(0); }
+      100% { left: 104%; transform: translateY(0); }
     }
-    @media (prefers-reduced-motion: reduce) { .thumb::after { animation: none; } }
+    @media (prefers-reduced-motion: reduce) { .rider { animation: none; left: 30%; } }
     .info { display: flex; align-items: center; justify-content: space-between; gap: 20px; padding: 20px; }
     .card strong { font: 700 24px/1.2 var(--display); display: block; margin-bottom: 4px; }
     .card small { color: var(--mid); font-size: 15px; display: block; }
@@ -120,7 +124,7 @@
     <ul>
       <li>
         <a class="card" href="/mirrorline/">
-          <span class="thumb" aria-hidden="true"></span>
+          <span class="thumb" aria-hidden="true"><span class="rider"></span></span>
           <span class="info">
             <span>
               <strong>Mirrorline</strong>
