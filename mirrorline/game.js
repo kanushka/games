@@ -378,7 +378,7 @@ function segDir(k) {
 // ---- Endless --------------------------------------------------------------
 // A run built from chunks picked by a seeded generator, harder with distance.
 // Energy pays for the arrows, tokens pay for flips; hazards end the run.
-let mode = 'endless'; // or 'tutorial'
+const mode = 'endless'; // share.js reads it
 let world = null; // { track, rng, items, swaps, lastChunk, best, startX }
 
 const START_TOKENS = 8;
@@ -450,7 +450,6 @@ function playEndless(seed, forced = []) {
   // A leaderboard run plays the server's seed; without one the run is local only.
   const run = seed == null && !forced.length && !onTitle() ? window.mirrorlineRuns?.take() : null;
   if (seed == null) seed = run ? run.seed : (Math.random() * 2 ** 32) >>> 0;
-  mode = 'endless';
   toast = null;
   const track = new Track().flat(700);
   world = { track, seed, runId: run?.runId || null, rng: mulberry32(seed), items: [], swaps: [], lastChunk: null, best: loadBest(), forced: [...forced] };
@@ -493,7 +492,7 @@ const SHAPES = {
 const SAW_R = 34, ROLLER_R = 34, GATE_HALF = 8;
 
 function endlessStep(dt, prevS, prevX) {
-  if (mode !== 'tutorial') extendWorld(ballCenter().x + 5000);
+  extendWorld(ballCenter().x + 5000);
   const c = ballCenter();
   ball.dist = Math.max(ball.dist, (c.x - world.startX) * M_PER_UNIT);
 
@@ -542,7 +541,6 @@ function endlessStep(dt, prevS, prevX) {
     if (Math.abs(c.y - posAt(sFromX(c.x)).y) > LOST_AT) return die(ball.side > 0 ? 'up' : 'down');
   }
 
-  if (mode === 'tutorial') return tutorialStep(c);
   ball.stall = !ball.air && Math.abs(ball.v) < 20 && ball.energy <= 0 ? ball.stall + dt : 0;
   if (ball.stall > 3) return die('stall');
   const ahead = c.x > ball.maxX + 1;
@@ -591,62 +589,6 @@ function rollerStep(it, dt, c) {
   if (Math.hypot(c.x - p.x, c.y - p.y) < R + ROLLER_R - 3) die('flat');
 }
 
-// ---- Tutorial -------------------------------------------------------------
-// A short practice track with a hint at each spot. Nothing can end it; energy
-// and flips are topped up so the player can't get stuck.
-const TUTORIAL_DONE = 'mirrorline.tutorial';
-let hints = [];
-
-function playTutorial() {
-  mode = 'tutorial';
-  const flipKey = matchMedia('(pointer: coarse)').matches ? 'Tap Flip' : 'Press Space';
-  const t = new Track().flat(700);
-  hints = [{ x: 0, text: 'Hold → to roll. Rolling uses energy.' }];
-  t.flat(300);
-  hints.push({ x: t.x, text: 'Roll downhill and gravity gives energy back.' });
-  t.ramp(320, -110).flat(120);
-  hints.push({ x: t.x, text: 'Diamonds refill energy.' });
-  t.spot(320, 'energy', 1).flat(120);
-  hints.push({ x: t.x - 120, text: `Too steep. ${flipKey} to flip under: below the line, gravity pulls up.` });
-  const peak = t.x + 300;
-  t.hill(600, 180);
-  hints.push({ x: peak - 40, text: 'Now flip back on top and roll down.' });
-  t.flat(160);
-  hints.push({ x: t.x, text: 'Each flip costs one of these. Pick up more on the way.' });
-  t.spot(320, 'token', 1).flat(200);
-  hints.push({ x: t.x, text: 'That’s it. Go as far as you can.' });
-  t.flat(500);
-  world = { track: t, rng: mulberry32(1), items: t.items, swaps: t.swaps, lastChunk: null, best: loadBest(), forced: [], endX: t.x - 200 };
-  buildP(t.pts);
-  reset();
-  ball.tokens = 2;
-  world.startX = ballCenter().x;
-  keys.left = keys.right = false;
-  last = performance.now();
-}
-
-function tutorialStep(c) {
-  ball.energy = Math.max(ball.energy, 0.2);
-  if (ball.tokens < 1 && ball.flipT >= 1) ball.tokens = 1;
-  if (c.x > world.endX) finishTutorial();
-}
-
-function finishTutorial() {
-  try { localStorage.setItem(TUTORIAL_DONE, '1'); } catch (e) {}
-  playEndless();
-}
-
-function tutorialSeen() {
-  try { return localStorage.getItem(TUTORIAL_DONE) === '1'; } catch (e) { return false; }
-}
-
-function currentHint() {
-  const x = ballCenter().x;
-  let text = '';
-  for (const h of hints) if (x >= h.x) text = h.text;
-  return text;
-}
-
 // The first few pickups of each kind say what they gave you.
 const PICKUP_HINTS = { energy: 'Energy refilled', token: '+1 flip' };
 const PICKUP_HINT_COUNT = 3;
@@ -654,7 +596,7 @@ const HINT_TIME = 1.8;
 let toast = null; // { text, until } in ball.time
 
 function pickupHint(kind) {
-  if (mode === 'tutorial') return;
+  if (toast?.first && toast.until > ball.time) return;
   let seen = {};
   try { seen = JSON.parse(localStorage.getItem('mirrorline.hints')) || {}; } catch (e) {}
   const n = seen[kind] || 0;
@@ -662,6 +604,31 @@ function pickupHint(kind) {
   seen[kind] = n + 1;
   try { localStorage.setItem('mirrorline.hints', JSON.stringify(seen)); } catch (e) {}
   toast = { text: PICKUP_HINTS[kind], until: ball.time + HINT_TIME };
+}
+
+// First runs only: how to roll, until the first push, and how to get past
+// the first hill too steep to climb. Read from the render loop, so they never
+// change a run.
+const STEEP_HINT = matchMedia('(pointer: coarse)').matches ? 'Too steep. Tap Flip to go under.' : 'Too steep. Space to flip under.';
+let firstHints = null;
+
+function firstRunHints() {
+  if (!firstHints) {
+    try { firstHints = JSON.parse(localStorage.getItem('mirrorline.hints')) || {}; } catch (e) { firstHints = {}; }
+  }
+  const save = () => { try { localStorage.setItem('mirrorline.hints', JSON.stringify({ ...JSON.parse(localStorage.getItem('mirrorline.hints') || '{}'), ...firstHints })); } catch (e) {} };
+  if (ball.dead) return;
+  if (!firstHints.roll) {
+    if (keys.right) { firstHints.roll = 1; save(); toast = null; }
+    else toast = { text: 'Hold → to roll', until: ball.time + 0.5, first: true };
+    return;
+  }
+  if (!firstHints.steep && keys.right && !ball.air && ball.flipT >= 1 && Math.abs(ball.v) < 20 && ball.energy > 0 &&
+      ball.side * tanAt(ball.s).y < -0.3) {
+    firstHints.steep = 1;
+    save();
+    toast = { text: STEEP_HINT, until: ball.time + 3, first: true };
+  }
 }
 
 function die(kind) {
@@ -801,6 +768,7 @@ function render() {
     }
   }
   drawFx(false);
+  window.mirrorlineAudio?.music(!paused() || onTitle(), ball.side < 0, ball.dist);
   window.mirrorlineAudio?.roll(!onTitle() && !paused() && !ball.dead && !ball.air ? Math.min(1, Math.abs(ball.v) / MAX_V) : 0);
 
   updateHud();
@@ -1301,7 +1269,6 @@ const hud = {
   energyFill: $('energy-fill'),
   tokens: $('tokens'),
   hint: $('hint'),
-  skip: $('skip'),
 };
 const TOKENS_SHOWN = 6; // more than this shows as +N
 const TOKEN_ICON = '<svg width="22" height="22" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="8" fill="none" stroke="currentColor" stroke-width="2.5"/><path d="M2 10a8 8 0 0 1 16 0z" fill="currentColor"/></svg>';
@@ -1319,9 +1286,8 @@ function setText(el, key, value) {
 }
 
 function updateHud() {
-  const tut = mode === 'tutorial';
-  hud.skip.hidden = !tut;
-  const text = tut ? currentHint() : toast && ball.time < toast.until && !ball.dead ? toast.text : '';
+  if (playing() && !paused()) firstRunHints();
+  const text = toast && ball.time < toast.until && !ball.dead ? toast.text : '';
   hud.hint.hidden = !text;
   setText(hud.hint, 'hint', text);
   hud.energyFill.style.width = `${Math.round(ball.energy * 100)}%`;
@@ -1335,26 +1301,21 @@ function updateHud() {
     shown.tokens = ball.tokens;
   }
   setText(hud.time, 'time', formatTime(ball.time));
-  if (mode === 'tutorial') {
-    setText(hud.levelName, 'levelName', 'Practice');
-    setText(hud.levelNum, 'levelNum', 'how to play');
-  } else {
-    const m = Math.floor(ball.dist), beat = world.best > 0 && ball.dist > world.best;
-    if (shown.hundreds != null && Math.floor(m / 100) > shown.hundreds && !ball.dead) { retrigger(hud.levelName, 'ms'); if (!beat) sfx('mile'); }
-    shown.hundreds = Math.floor(m / 100);
-    setText(hud.levelName, 'levelName', `${m} m`);
-    if (beat && !shown.beat && !ball.dead) {
-      retrigger(hud.levelNum, 'nb');
-      sfx('best');
-      const ring = document.createElement('div');
-      ring.className = 'best-ring';
-      ring.addEventListener('animationend', () => ring.remove());
-      document.body.appendChild(ring);
-      setTimeout(() => ring.remove(), 1000);
-    }
-    shown.beat = beat;
-    setText(hud.levelNum, 'levelNum', beat ? 'new best' : `best ${Math.floor(world.best)} m`);
+  const m = Math.floor(ball.dist), beat = world.best > 0 && ball.dist > world.best;
+  if (shown.hundreds != null && Math.floor(m / 100) > shown.hundreds && !ball.dead) { retrigger(hud.levelName, 'ms'); if (!beat) sfx('mile'); }
+  shown.hundreds = Math.floor(m / 100);
+  setText(hud.levelName, 'levelName', `${m} m`);
+  if (beat && !shown.beat && !ball.dead) {
+    retrigger(hud.levelNum, 'nb');
+    sfx('best');
+    const ring = document.createElement('div');
+    ring.className = 'best-ring';
+    ring.addEventListener('animationend', () => ring.remove());
+    document.body.appendChild(ring);
+    setTimeout(() => ring.remove(), 1000);
   }
+  shown.beat = beat;
+  setText(hud.levelNum, 'levelNum', beat ? 'new best' : `best ${Math.floor(world.best)} m`);
   if (shown.energyWorld === world && ball.energy - shown.energy > 0.15) { retrigger(hud.energy.querySelector('.bar'), 'flash'); sfx('energy'); }
   shown.energy = ball.energy;
   shown.energyWorld = world;
@@ -1396,7 +1357,7 @@ function onTitle() { return !title.hidden; }
 function playing() { return !onTitle() && !title.classList.contains('leaving'); }
 function paused() { return !hud.help.hidden || !hud.pause.hidden || !playing(); }
 
-function start(tutorial = !tutorialSeen()) {
+function start() {
   if (title.classList.contains('leaving')) return;
   title.classList.add('leaving');
   document.body.classList.add('playing');
@@ -1406,7 +1367,7 @@ function start(tutorial = !tutorialSeen()) {
     begun = true;
     title.hidden = true;
     title.classList.remove('leaving');
-    if (tutorial) playTutorial(); else playEndless();
+    playEndless();
   };
   title.addEventListener('animationend', begin, { once: true });
   setTimeout(begin, 600); // in case the animation never runs
@@ -1429,7 +1390,7 @@ function togglePause(open = hud.pause.hidden) {
 
 function restart() {
   togglePause(false);
-  if (mode === 'tutorial') playTutorial(); else playEndless();
+  playEndless();
 }
 
 // Blur after clicking so Space flips the ball instead of re-pressing the button.
@@ -1437,8 +1398,6 @@ function onClick(id, fn) {
   $(id).addEventListener('click', (e) => { e.currentTarget.blur(); sfx('ui'); fn(); });
 }
 onClick('start', () => start());
-onClick('title-help', () => start(true));
-onClick('skip', finishTutorial);
 onClick('help-btn', () => toggleHelp());
 onClick('help-close', () => toggleHelp(false));
 onClick('pause-btn', () => togglePause());
@@ -1488,7 +1447,6 @@ applySettings();
 
 // ---- Input ----------------------------------------------------------------
 window.addEventListener('keydown', (e) => {
-  if (onTitle() && e.code === 'KeyH') { start(true); e.preventDefault(); return; }
   if (e.code === 'KeyH' || e.key === '?') { toggleHelp(); e.preventDefault(); return; }
   if (!hud.help.hidden) {
     if (e.code === 'Escape' || e.code === 'Space' || e.code === 'Enter') { toggleHelp(false); e.preventDefault(); }
@@ -1506,7 +1464,6 @@ window.addEventListener('keydown', (e) => {
   }
   if (e.code === 'KeyP' || e.code === 'Escape') { togglePause(); e.preventDefault(); return; }
   if (e.code === 'KeyR') { restart(); e.preventDefault(); return; }
-  if (mode === 'tutorial' && e.code === 'KeyS') { finishTutorial(); e.preventDefault(); return; }
   if (!hud.pause.hidden) return;
   if (ball.dead && ball.dead.t > DEATH_TIME && (e.code === 'Enter' || e.code === 'Space')) { restart(); e.preventDefault(); return; }
   if (e.code === 'ArrowLeft') keys.left = true;
@@ -1565,4 +1522,4 @@ playEndless();
 requestAnimationFrame(frame);
 
 // Exposed for quick tweaking from the console.
-window.mirrorline = { get ball() { return ball; }, get world() { return world; }, get cam() { return cam; }, settings, playEndless, playTutorial, reset, step, flip, pressFlip, keys, ballCenter, sFromX };
+window.mirrorline = { get ball() { return ball; }, get world() { return world; }, get cam() { return cam; }, settings, playEndless, reset, step, flip, pressFlip, keys, ballCenter, sFromX };

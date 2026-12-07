@@ -1,5 +1,5 @@
 // Mirrorline sound: every effect is synthesised with WebAudio, no files.
-// The game calls sfx(name) and roll(speed) from its render loop; nothing here
+// The game calls sfx(name), roll(speed) and music(...) from its render loop; nothing here
 // feeds back into the simulation.
 (() => {
   const AC = window.AudioContext || window.webkitAudioContext;
@@ -104,5 +104,60 @@
     rollNode.v.gain.setTargetAtTime(speed > 0.02 ? 0.04 + 0.1 * speed : 0, t, 0.08);
   }
 
-  window.mirrorlineAudio = { sfx, roll, get context() { return ac; }, get master() { return master; }, tone, noise };
+  // Music: a slow minor-pentatonic pulse. Below the line it is muffled and an
+  // octave down, so a flip is heard as well as seen. It picks up after 1000 m.
+  const SCALE = [0, 3, 5, 7, 10];
+  let mus = null;
+
+  function startMusic() {
+    const bus = ac.createGain(), lp = ac.createBiquadFilter();
+    bus.gain.value = 0;
+    bus.gain.setTargetAtTime(0.5, ac.currentTime, 0.4);
+    lp.type = 'lowpass';
+    lp.frequency.value = 5000;
+    bus.connect(lp).connect(master);
+    mus = { bus, lp, n: 0, next: ac.currentTime + 0.1, seed: 7, below: false, bpm: 100 };
+    mus.timer = setInterval(schedule, 25);
+  }
+
+  function stopMusic() {
+    const m = mus;
+    mus = null;
+    clearInterval(m.timer);
+    m.bus.gain.setTargetAtTime(0, ac.currentTime, 0.15);
+    setTimeout(() => m.bus.disconnect(), 1000);
+  }
+
+  function schedule() {
+    if (!mus || ac.state !== 'running') return;
+    const rnd = () => (mus.seed = mus.seed * 16807 % 2147483647) / 2147483647;
+    const sixteenth = 60 / mus.bpm / 4;
+    while (mus.next < ac.currentTime + 0.15) {
+      const n = mus.n, at = mus.next - ac.currentTime, oct = mus.below ? 0.5 : 1, dest = mus.bus;
+      if (n % 4 === 0) tone(110 * oct * (Math.floor(n / 32) % 2 ? 0.75 : 1), 0.22, { type: 'triangle', g: 0.16, at, dest });
+      if (n % 2 === 1 && rnd() < 0.45) {
+        const st = SCALE[Math.floor(rnd() * 5)] + 12 * Math.floor(rnd() * 2);
+        tone(440 * oct * 2 ** (st / 12), 0.3, { g: 0.05, at, dest });
+      }
+      if (n % 4 === 2) noise(0.04, { type: 'highpass', f: 7000, g: 0.05, at, dest });
+      mus.next += sixteenth;
+      mus.n++;
+    }
+  }
+
+  // Called every frame with what the game is doing.
+  function music(on, below, dist) {
+    if (!ac || ac.state !== 'running') return;
+    const want = on && settings().music;
+    if (want && !mus) startMusic();
+    if (!want && mus) stopMusic();
+    if (!mus) return;
+    if (mus.below !== below) {
+      mus.below = below;
+      mus.lp.frequency.setTargetAtTime(below ? 650 : 5000, ac.currentTime, 0.08);
+    }
+    mus.bpm = dist > 1000 ? 108 : 100;
+  }
+
+  window.mirrorlineAudio = { sfx, roll, music, get context() { return ac; }, get master() { return master; }, tone, noise };
 })();
