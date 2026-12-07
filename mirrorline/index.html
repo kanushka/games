@@ -200,15 +200,15 @@
     .banner button.primary { background: var(--paper); color: var(--ink); }
     .banner .actions { display: flex; gap: 12px; }
     @keyframes open { from { clip-path: inset(50% 0 50% 0); } to { clip-path: inset(0 0 0 0); } }
-    .settings {
-      display: flex; flex-wrap: wrap; justify-content: center; gap: 10px 22px;
-      padding: 12px 24px 14px; background: var(--soot); color: var(--mid);
-      border-top: 1px solid #333; font: 400 15px var(--text);
-    }
-    .set { display: flex; align-items: center; gap: 10px; }
-    .seg { display: inline-flex; border: 1.5px solid var(--mid); border-radius: 999px; overflow: hidden; }
-    .banner .seg button { border: 0; border-radius: 0; padding: 6px 12px; font-size: 14px; color: var(--paper); background: transparent; }
-    .banner .seg button[aria-pressed="true"] { background: var(--paper); color: var(--ink); }
+    .card .settings-note { margin-top: 4px; color: #555; font-size: 15px; }
+    .settings { display: grid; gap: 14px; font: 400 16px var(--text); }
+    .set { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+    .set kbd { margin-left: 6px; }
+    .seg { display: inline-flex; flex: none; border: 1.5px solid var(--mid); border-radius: 999px; overflow: hidden; }
+    .card .seg button { border: 0; border-radius: 0; padding: 9px 14px; min-height: 40px; font: 600 14px var(--text); color: var(--paper); background: transparent; cursor: pointer; }
+    .card .seg button[aria-pressed="true"] { background: var(--paper); color: var(--ink); }
+    .card .seg button:focus-visible { outline-offset: -3px; }
+    .card .settings-foot { margin-top: 18px; color: var(--mid); font-size: 14px; }
     @media (prefers-reduced-motion: reduce) { .banner { animation: none; } }
     body.rm .banner { animation: none; }
     /* Feedback: HUD pops and the game-over banner opening out of the line. */
@@ -447,16 +447,30 @@
         <button class="primary" id="resume">Resume</button>
         <button id="pause-restart">New run</button>
         <button class="board-open" hidden>Leaderboard</button>
+        <button id="settings-open" aria-haspopup="dialog" aria-controls="settings-modal">Settings</button>
         <a class="nav-link" href="/">← Games</a>
       </div>
     </div>
-    <div class="settings" id="settings">
-      <div class="set"><span>Sound <kbd class="key-only">M</kbd></span><div class="seg" data-set="sound"><button data-v="1">On</button><button data-v="0">Off</button></div></div>
-      <div class="set"><span>Music</span><div class="seg" data-set="music"><button data-v="1">On</button><button data-v="0">Off</button></div></div>
-      <div class="set"><span>Shake</span><div class="seg" data-set="shake"><button data-v="0">Off</button><button data-v="1">Low</button><button data-v="2">Full</button></div></div>
-      <div class="set"><span>Motion</span><div class="seg" data-set="motion"><button data-v="full">Full</button><button data-v="reduced">Reduced</button></div></div>
-    </div>
     <div class="board-line" id="pause-account" hidden></div>
+  </div>
+
+  <div class="board" id="settings-modal" role="dialog" aria-modal="true" aria-labelledby="settings-title" hidden>
+    <div class="card board-card">
+      <section class="above">
+        <button class="board-x" id="settings-close" aria-label="Close"><svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true"><path d="M5 5 L15 15 M15 5 L5 15" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg></button>
+        <h2 id="settings-title">Settings</h2>
+        <p class="settings-note">Saved on this device.</p>
+      </section>
+      <section class="below">
+        <div class="settings" id="settings">
+          <div class="set"><span>Sound <kbd class="key-only">M</kbd></span><div class="seg" data-set="sound" role="group" aria-label="Sound"><button data-v="1">On</button><button data-v="0">Off</button></div></div>
+          <div class="set"><span>Music</span><div class="seg" data-set="music" role="group" aria-label="Music"><button data-v="1">On</button><button data-v="0">Off</button></div></div>
+          <div class="set"><span>Screen shake</span><div class="seg" data-set="shake" role="group" aria-label="Screen shake"><button data-v="0">Off</button><button data-v="1">Low</button><button data-v="2">Full</button></div></div>
+          <div class="set"><span>Motion</span><div class="seg" data-set="motion" role="group" aria-label="Motion"><button data-v="full">Full</button><button data-v="reduced">Reduced</button></div></div>
+        </div>
+        <p class="settings-foot">Reduced motion turns off shake, zoom, dust and flip effects.</p>
+      </section>
+    </div>
   </div>
 
   <div class="banner" id="done" role="status" hidden>

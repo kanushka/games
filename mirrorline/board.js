@@ -201,7 +201,7 @@ function closeBoard() {
 }
 
 const boardOpen = () => board.el && !board.el.hidden;
-const canOpen = () => !$('title').hidden || !$('done').hidden || !$('pause').hidden;
+const canOpen = () => ($('settings-modal')?.hidden ?? true) && (!$('title').hidden || !$('done').hidden || !$('pause').hidden);
 
 // While the board is open the game gets no keys.
 window.addEventListener('keydown', (e) => {
