@@ -723,6 +723,7 @@ function updateCamera(c) {
   const now = performance.now();
   const dt = Math.min(0.05, Math.max(0, (now - cam.last) / 1000));
   cam.last = now;
+  cam.dt = dt;
   cam.t += dt;
   const rm = reducedMotion();
   const vn = ball.dead ? 0 : Math.max(0, Math.min(1, (ball.v - 120) / 240));
@@ -769,10 +770,15 @@ function render() {
   ctx.rotate(rot);
   ctx.transform(s, 0, 0, s, -(camX + viewW / 2) * s, -cam.y * s);
 
+  const x0 = camX - 50, x1 = camX + viewW + 50;
+  drawEchoes(x0, x1, 1);
   // Black side: everything below the line.
-  traceSide(camX - 50, camX + viewW + 50, FAR_BELOW);
+  traceSide(x0, x1, FAR_BELOW);
   ctx.fillStyle = INK;
   ctx.fill();
+  drawEchoes(x0, x1, -1);
+  updateFx(c, x0, x1);
+  drawFx(true);
 
   drawEndless(camX, camX + viewW);
 
@@ -789,8 +795,116 @@ function render() {
       ctx.stroke();
     }
   }
+  drawFx(false);
 
   updateHud();
+}
+
+// ---- Depth and particles --------------------------------------------------
+// Two faint copies of the track drift behind each world at slower speeds, and
+// particles obey the world they're in: dust falls above the line and rises
+// below it. All render-only, and random numbers come from Math.random: the
+// seeded world.rng builds the track and must never be called from here.
+const ECHOES = [[0.3, 150, 0.035], [0.55, 80, 0.05]]; // [speed, offset from the line, tint]
+const ECHO_STEP = 10;
+
+function drawEchoes(x0, x1, side) {
+  const mid = WORLD_H / 2;
+  ctx.save();
+  traceSide(x0, x1, side > 0 ? FAR_ABOVE : FAR_BELOW);
+  ctx.clip();
+  for (const [speed, off, tint] of ECHOES) {
+    const f = reducedMotion() ? 1 : speed;
+    const lag = cam.x * (1 - f);
+    ctx.beginPath();
+    for (let x = x0; x <= x1 + ECHO_STEP; x += ECHO_STEP) {
+      const y = mid + (posAt(sFromX(x - lag + 400 * speed)).y - mid) * 0.7 - side * off + (cam.y - mid) * (1 - f);
+      if (x === x0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+    }
+    ctx.lineTo(x1 + ECHO_STEP, side > 0 ? FAR_ABOVE : FAR_BELOW);
+    ctx.lineTo(x0, side > 0 ? FAR_ABOVE : FAR_BELOW);
+    ctx.closePath();
+    ctx.fillStyle = side > 0 ? `rgba(28,28,28,${tint})` : `rgba(255,255,255,${tint})`;
+    ctx.fill();
+  }
+  ctx.restore();
+}
+
+const COARSE = matchMedia('(pointer: coarse)').matches;
+const FX_MAX = COARSE ? 80 : 160;
+const DUST = COARSE ? 20 : 40;
+const fx = { parts: [], prevOff: 1, dead: false, world: null };
+
+function lineYAt(x) { return posAt(sFromX(x)).y; }
+
+function spawn(p) { if (fx.parts.length < FX_MAX) fx.parts.push(p); }
+
+function burst(x, y, n, speed, life) {
+  for (let i = 0; i < n; i++) {
+    const a = Math.random() * Math.PI * 2, v = speed * (0.4 + Math.random() * 0.6);
+    const vy = Math.sin(a) * v, above = y + vy * 0.05 < lineYAt(x);
+    spawn({ x, y, vx: Math.cos(a) * v, vy, g: above ? 900 : -900, life: life * (0.7 + Math.random() * 0.5), r: 2.5 + Math.random() * 3, c: above ? INK : '#fff' });
+  }
+}
+
+function updateFx(c, x0, x1) {
+  const dt = cam.dt || 0;
+  if (fx.world !== world) { fx.world = world; fx.parts.length = 0; fx.dead = false; }
+  const rm = reducedMotion();
+  const off = ball.air ? ball.side : currentOffset();
+  if (!ball.dead && ball.flipT < 1 && Math.sign(off) !== Math.sign(fx.prevOff)) {
+    const y = lineYAt(c.x), n = rm ? 6 : 14;
+    for (let i = 0; i < n; i++) {
+      const up = i % 2 === 0, v = 80 + Math.random() * 220;
+      spawn({ x: c.x, y, vx: (Math.random() < 0.5 ? -1 : 1) * v, vy: (up ? -1 : 1) * (30 + Math.random() * 140), g: up ? 900 : -900, life: 0.3 + Math.random() * 0.3, c: up ? INK : '#fff', spark: true });
+    }
+  }
+  fx.prevOff = off;
+  if (ball.dead && !fx.dead) {
+    fx.dead = true;
+    const k = ball.dead.kind;
+    if (k === 'boom' || k === 'pop') burst(ball.dead.x, ball.dead.y, rm ? 14 : k === 'boom' ? 40 : 26, k === 'boom' ? 420 : 300, 1);
+  }
+  if (!ball.dead) fx.dead = false;
+
+  let dust = 0;
+  for (const p of fx.parts) {
+    p.life -= dt;
+    if (p.dust) {
+      if (rm || p.x < x0 - 100 || p.x > x1 + 100 || Math.sign(lineYAt(p.x) - p.y) !== p.side) p.life = 0;
+      dust++;
+    }
+    p.vy += (p.g || 0) * dt;
+    p.x += p.vx * dt;
+    p.y += p.vy * dt;
+  }
+  fx.parts = fx.parts.filter((p) => p.life > 0);
+  if (rm) return;
+  for (; dust < DUST && fx.parts.length < FX_MAX; dust++) {
+    const x = x0 + Math.random() * (x1 - x0), y = cam.y - WORLD_H * 0.7 + Math.random() * WORLD_H * 1.4;
+    const side = Math.sign(lineYAt(x) - y) || 1;
+    spawn({ dust: true, x, y, side, vx: -12 - Math.random() * 10, vy: side * (14 + Math.random() * 16), g: 0, life: 3 + Math.random() * 5, r: 1.2 + Math.random() * 2, c: side > 0 ? '#c9c9c9' : '#4d4d4d' });
+  }
+}
+
+function drawFx(back) {
+  for (const p of fx.parts) {
+    if (!!p.dust !== back) continue;
+    ctx.globalAlpha = Math.min(1, p.dust ? p.life : p.life * 3);
+    ctx.fillStyle = ctx.strokeStyle = p.c;
+    if (p.spark) {
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.moveTo(p.x, p.y);
+      ctx.lineTo(p.x - p.vx * 0.04, p.y - p.vy * 0.04);
+      ctx.stroke();
+    } else {
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+  ctx.globalAlpha = 1;
 }
 
 function drawBallInSide(cx, cy, side, rx = R, ry = R, notch = true) {
