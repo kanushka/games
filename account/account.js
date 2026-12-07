@@ -1,4 +1,4 @@
-// Kanushka Games accounts: Google sign-in via Firebase, a public nickname,
+// K7 Arcade accounts: Google sign-in via Firebase, a public nickname,
 // and authenticated calls to /api. Shared by every game on the site.
 // Only the nickname is ever shown; the Google profile is never read.
 const FIREBASE = 'https://www.gstatic.com/firebasejs/12.6.0';
@@ -217,7 +217,7 @@ function pickNickname() {
       <form class="kg-card">
         <section class="kg-above">
           <h2 id="kg-nick-title">Pick a nickname</h2>
-          <p>It's your name on every Kanushka Games leaderboard, and the only thing other players see.</p>
+          <p>It's your name on every K7 Arcade leaderboard, and the only thing other players see.</p>
         </section>
         <section class="kg-below">
           <label for="kg-nick">Nickname</label>
