@@ -6,12 +6,22 @@ and a hill on one side is a valley on the other.
 
 ## First play
 
-A practice track runs the first time someone presses Play, with a hint at each spot:
-rolling uses energy, downhill refills it, diamonds refill it, flip under a steep hill,
-flip back at the top, flips cost a token. It can't be failed and can be skipped (S).
-"How to play" on the title screen replays it.
+No practice track: the first run is a real run. Until the first push a hint says "Hold → to roll",
+and the first time the ball stalls pushing up a hill too steep to climb, a hint says to flip under.
+The first few energy and flip pickups also show a short hint. The ? card lists the controls.
 
-The first few energy and flip pickups in real runs also show a short hint.
+## Feel
+
+All render-only, so a seed plus input log still replays to the same run (`tests/sim.test.mjs`).
+
+- **Camera:** eases ahead of the ball and zooms out up to 10% with speed; shakes on flips, near misses and deaths.
+- **Depth:** two faint copies of the line drift behind each world at 55% and 30% speed.
+- **Particles:** dust falls in the white world and rises in the black one; sparks on crossing; a burst on pop and boom.
+  Visuals use `Math.random`, never `world.rng`, which builds the track.
+- **Flip juice:** stretch along the dive, squash on landing, a short trail, a ripple in the drawn line.
+- **Sound:** synthesised in `audio.js`, no files. Music is a slow pulse, muffled and an octave down below the line.
+- **Settings** (pause card): sound (M), music, shake off/low/full, motion. Reduced motion follows the OS at first
+  and turns off shake, zoom, dust, parallax and the flip juice.
 
 ## Endless run
 
