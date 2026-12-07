@@ -72,27 +72,36 @@
     .lede { color: var(--mid); margin: 0 0 48px; max-width: 32em; }
     ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 16px; }
     .card {
-      display: grid; grid-template-columns: 120px 1fr; gap: 20px; align-items: center;
-      padding: 16px; border: 1px solid #333; border-radius: 14px;
+      display: block; border: 1px solid #333; border-radius: 18px; overflow: hidden;
       color: inherit; text-decoration: none; transition: border-color .2s, background .2s;
     }
     .card:hover, .card:focus-visible { border-color: var(--paper); background: #232323; outline: none; }
     .thumb {
-      height: 80px; border-radius: 8px; position: relative; overflow: hidden;
+      display: block; height: clamp(140px, 30vw, 220px); position: relative; overflow: hidden;
       background: linear-gradient(to bottom, #e6e6e6 50%, #1f1f1f 50%);
     }
     .thumb::after {
-      content: ""; position: absolute; width: 18px; height: 18px; border-radius: 50%;
-      top: calc(50% - 9px); left: 20%; background: #1f1f1f;
-      animation: roll 3s ease-in-out infinite;
+      content: ""; position: absolute; width: 26px; height: 26px; border-radius: 50%;
+      top: calc(50% - 26px); left: 15%; background: #1f1f1f;
+      animation: roll 4s ease-in-out infinite;
     }
     @keyframes roll {
-      0%, 100% { left: 15%; top: calc(50% - 18px); background: #1f1f1f; }
-      50% { left: 70%; top: 50%; background: #e6e6e6; }
+      0%, 100% { left: 12%; top: calc(50% - 26px); background: #1f1f1f; }
+      50% { left: 80%; top: 50%; background: #e6e6e6; }
     }
     @media (prefers-reduced-motion: reduce) { .thumb::after { animation: none; } }
-    .card strong { font: 700 20px/1.2 var(--display); display: block; margin-bottom: 4px; }
-    .card small { color: var(--mid); font-size: 15px; }
+    .info { display: flex; align-items: center; justify-content: space-between; gap: 20px; padding: 20px; }
+    .card strong { font: 700 24px/1.2 var(--display); display: block; margin-bottom: 4px; }
+    .card small { color: var(--mid); font-size: 15px; display: block; }
+    .play {
+      flex: none; font: 600 15px var(--text); padding: 9px 20px; border-radius: 999px;
+      background: var(--paper); color: var(--ink);
+    }
+    .top { display: flex; flex-wrap: wrap; gap: 6px 20px; margin: 0; padding: 14px 20px; border-top: 1px solid #333; font-size: 14px; color: var(--mid); }
+    .top[hidden] { display: none; }
+    .top b { color: var(--paper); font-weight: 600; }
+    .next { padding: 20px; border: 1px dashed #444; border-radius: 18px; color: var(--mid); font-size: 15px; }
+    .next strong { display: block; color: var(--paper); font: 700 16px/1.3 var(--display); margin-bottom: 4px; }
     footer { margin-top: auto; padding: 48px 0 28px; color: var(--mid); font-size: 14px; }
     footer a { color: inherit; }
   </style>
@@ -112,11 +121,19 @@
       <li>
         <a class="card" href="/mirrorline/">
           <span class="thumb" aria-hidden="true"></span>
-          <span>
-            <strong>Mirrorline</strong>
-            <small>A black and white gravity game. Fall down above the line, fall up below it.</small>
+          <span class="info">
+            <span>
+              <strong>Mirrorline</strong>
+              <small>A black and white gravity game. Fall down above the line, fall up below it.</small>
+            </span>
+            <span class="play" aria-hidden="true">Play</span>
           </span>
+          <span class="top" id="top-mirrorline" hidden></span>
         </a>
+      </li>
+      <li class="next">
+        <strong>Next game in the works</strong>
+        One game so far. More when they are fun enough to share.
       </li>
     </ul>
   </main>
@@ -144,6 +161,15 @@
         else await acct.signIn();
       } catch (err) {}
     });
+    fetch('/api/leaderboard?game=mirrorline&limit=3')
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => {
+        if (!d || !d.rows.length) return;
+        const el = document.getElementById('top-mirrorline');
+        el.innerHTML = '<span>Top runs</span>' + d.rows.map((r) => `<span>${r.rank}. <b>${esc(r.nickname)}</b> ${Math.floor(r.distance)} m</span>`).join('');
+        el.hidden = false;
+      })
+      .catch(() => {});
     acct.onChange(render);
     acct.ready().then(render);
   </script>
