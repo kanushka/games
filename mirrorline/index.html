@@ -95,6 +95,7 @@
     }
     .tokens { display: flex; gap: 5px; height: 26px; align-items: center; }
     .tokens svg { display: block; }
+    .tokens .more { font: 700 17px var(--display); margin-left: 3px; letter-spacing: -0.02em; }
     .tokens.deny { animation: deny .35s ease-in-out; }
     @keyframes deny { 25% { transform: translateX(-5px); } 75% { transform: translateX(5px); } }
     .energy i { display: block; height: 100%; background: var(--paper); border-radius: 99px; }
@@ -288,6 +289,7 @@
       .energy .bar { width: 96px; }
       .tokens { height: 22px; }
       .tokens svg { width: 18px; height: 18px; }
+      .tokens .more { font-size: 15px; }
       .stat--time { right: 20px; }
       .stat b { font-size: 30px; }
       .stat span { font-size: 13px; }

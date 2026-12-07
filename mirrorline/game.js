@@ -1053,6 +1053,7 @@ const hud = {
   hint: $('hint'),
   skip: $('skip'),
 };
+const TOKENS_SHOWN = 6; // more than this shows as +N
 const TOKEN_ICON = '<svg width="22" height="22" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="8" fill="none" stroke="currentColor" stroke-width="2.5"/><path d="M2 10a8 8 0 0 1 16 0z" fill="currentColor"/></svg>';
 const NO_TOKEN_ICON = '<svg width="22" height="22" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="8" fill="none" stroke="currentColor" stroke-width="2" stroke-dasharray="3 3" opacity="0.6"/></svg>';
 const DEATH_TITLES = { pop: 'Popped', flat: 'Flattened', boom: 'Blown up', fall: 'Fell through', up: 'Fell up', down: 'Fell down', stall: 'Out of energy', stuck: 'Stuck' };
@@ -1075,7 +1076,9 @@ function updateHud() {
   setText(hud.hint, 'hint', text);
   hud.energyFill.style.width = `${Math.round(ball.energy * 100)}%`;
   if (shown.tokens !== ball.tokens) {
-    hud.tokens.innerHTML = ball.tokens ? TOKEN_ICON.repeat(ball.tokens) : NO_TOKEN_ICON;
+    const n = ball.tokens, shownIcons = Math.min(n, TOKENS_SHOWN);
+    hud.tokens.innerHTML = n ? TOKEN_ICON.repeat(shownIcons) + (n > TOKENS_SHOWN ? `<span class="more">+${n - TOKENS_SHOWN}</span>` : '') : NO_TOKEN_ICON;
+    hud.tokens.setAttribute('aria-label', `${n} flip${n === 1 ? '' : 's'}`);
     shown.tokens = ball.tokens;
   }
   setText(hud.time, 'time', formatTime(ball.time));
