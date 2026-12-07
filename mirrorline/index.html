@@ -195,7 +195,7 @@
     }
     .banner .above { background: var(--ash); color: var(--ink); }
     .banner .below { background: var(--soot); color: var(--paper); }
-    .banner h1 {
+    .banner h2 {
       font: 700 clamp(28px, 6vw, 56px)/1 var(--display);
       margin: 0;
       letter-spacing: -0.02em;
@@ -396,7 +396,7 @@
   </div>
 
   <div class="banner" id="pause" role="dialog" aria-label="Paused" hidden>
-    <div class="above"><h1>Paused</h1></div>
+    <div class="above"><h2>Paused</h2></div>
     <div class="below">
       <div class="actions">
         <button class="primary" id="resume">Resume</button>
@@ -409,7 +409,7 @@
   </div>
 
   <div class="banner" id="done" role="status" hidden>
-    <div class="above"><h1 id="done-title">Game over</h1></div>
+    <div class="above"><h2 id="done-title">Game over</h2></div>
     <div class="below done-below">
       <span class="done-dist" id="done-dist"></span>
       <div class="done-meta"><span id="done-time"></span><span id="done-best"></span><span id="done-msg" hidden></span></div>
