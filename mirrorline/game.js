@@ -1437,11 +1437,28 @@ function setSetting(key, value) {
   applySettings();
 }
 
+const settingsModal = $('settings-modal');
+
+function openSettings() {
+  settingsModal.hidden = false;
+  hud.pause.inert = true;
+  $('settings-close').focus();
+}
+
+function closeSettings() {
+  settingsModal.hidden = true;
+  hud.pause.inert = false;
+  $('settings-open').focus();
+}
+
+$('settings-open').addEventListener('click', () => { sfx('ui'); openSettings(); });
+$('settings-close').addEventListener('click', () => { sfx('ui'); closeSettings(); });
+settingsModal.addEventListener('click', (e) => { if (e.target === settingsModal) closeSettings(); });
+
 for (const seg of document.querySelectorAll('#settings .seg')) {
   seg.addEventListener('click', (e) => {
     const b = e.target.closest('button');
     if (!b) return;
-    b.blur();
     const key = seg.dataset.set, v = b.dataset.v;
     setSetting(key, key === 'motion' ? v : key === 'shake' ? +v : v === '1');
     sfx('ui');
@@ -1451,6 +1468,11 @@ applySettings();
 
 // ---- Input ----------------------------------------------------------------
 window.addEventListener('keydown', (e) => {
+  if (!settingsModal.hidden) {
+    if (e.code === 'Escape') { closeSettings(); e.preventDefault(); }
+    else if (e.code === 'KeyM') { setSetting('sound', !settings.sound); e.preventDefault(); }
+    return;
+  }
   if (e.code === 'KeyH' || e.key === '?') { toggleHelp(); e.preventDefault(); return; }
   if (!hud.help.hidden) {
     if (e.code === 'Escape' || e.code === 'Space' || e.code === 'Enter') { toggleHelp(false); e.preventDefault(); }
