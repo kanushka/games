@@ -56,7 +56,18 @@
     .brand img { width: 36px; height: 36px; border-radius: 8px; box-shadow: 0 0 0 1px #4a4a4a; }
     .brand span { font: 700 18px/1 var(--display); letter-spacing: -0.01em; color: var(--paper); }
     .brand span b { font-weight: 400; }
-    @media (max-width: 420px) { header a:not(.brand) { display: none; } }
+    .head-right { display: flex; align-items: center; gap: 16px; }
+    .acct { display: flex; align-items: center; gap: 10px; font-size: 15px; color: var(--mid); }
+    .acct[hidden] { display: none; }
+    .acct b { color: var(--paper); font-weight: 600; }
+    .acct button {
+      font: 600 14px var(--text); padding: 7px 14px; border-radius: 999px; cursor: pointer;
+      background: transparent; color: var(--paper); border: 1.5px solid #555;
+    }
+    .acct button:hover { border-color: var(--paper); }
+    .acct button.primary { background: var(--paper); color: var(--ink); border-color: var(--paper); }
+    .acct button:focus-visible { outline: 3px solid var(--mid); outline-offset: 3px; }
+    @media (max-width: 420px) { header a:not(.brand) { display: none; } .acct .who-label { display: none; } }
     h1 { font: 700 clamp(32px, 7vw, 56px)/1.05 var(--display); margin: 32px 0 12px; letter-spacing: -0.02em; }
     .lede { color: var(--mid); margin: 0 0 48px; max-width: 32em; }
     ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 16px; }
@@ -89,7 +100,10 @@
 <body>
   <header>
     <a class="brand" href="/" aria-label="Kanushka Games home"><img src="/icons/logo.svg" alt="" width="36" height="36"><span>Kanushka <b>Games</b></span></a>
-    <a href="https://kanushka.com/">kanushka.com ↗</a>
+    <div class="head-right">
+      <div class="acct" id="acct" hidden></div>
+      <a href="https://kanushka.com/">kanushka.com ↗</a>
+    </div>
   </header>
   <main>
     <h1>Games</h1>
@@ -107,5 +121,31 @@
     </ul>
   </main>
   <footer>Made by <a href="https://kanushka.com/">Kanushka Gayan</a></footer>
+  <script type="module">
+    import '/account/account.js';
+    const acct = window.kgAccount;
+    const box = document.getElementById('acct');
+    const esc = (t) => String(t).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+    function render() {
+      const st = acct.getState();
+      box.hidden = st.status === 'loading' || st.status === 'unavailable';
+      if (st.status === 'in') {
+        box.innerHTML = `<span><span class="who-label">Signed in as </span><b>${esc(st.nickname)}</b></span><button data-act="signout">Sign out</button>`;
+      } else {
+        acct.prepare();
+        box.innerHTML = '<button class="primary" data-act="signin">Sign in</button>';
+      }
+    }
+    box.addEventListener('click', async (e) => {
+      const btn = e.target.closest('button[data-act]');
+      if (!btn) return;
+      try {
+        if (btn.dataset.act === 'signout') await acct.signOut();
+        else await acct.signIn();
+      } catch (err) {}
+    });
+    acct.onChange(render);
+    acct.ready().then(render);
+  </script>
 </body>
 </html>

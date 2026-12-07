@@ -3,10 +3,8 @@ import '/account/account.js';
 const acct = window.kgAccount;
 const GAME = 'mirrorline';
 const $ = (id) => document.getElementById(id);
-const line = $('done-board');
-line.innerHTML = '<div class="board-msg"></div><button class="board-open" hidden>Leaderboard</button><a class="nav-link" href="/">← Games</a><div class="board-ts"></div>';
-const msg = line.querySelector('.board-msg');
-const tsBox = line.querySelector('.board-ts');
+const msg = $('done-msg');
+const tsBox = $('done-ts');
 const openers = document.querySelectorAll('.board-open');
 const m = (d) => `${Math.floor(d)} m`;
 
@@ -29,29 +27,27 @@ const FAIL_TEXT = {
 function renderLine() {
   const st = acct.getState().status;
   if (!run || st === 'unavailable' || st === 'loading') {
-    line.hidden = true;
+    msg.hidden = true;
     return;
   }
-  line.hidden = false;
   let html;
   if (run.status === 'posting') {
     html = `<span>Posting your ${m(run.distance)} run…</span>`;
   } else if (run.status === 'posted') {
     const { week, all } = run.result;
     html = run.distance >= week.best
-      ? `<span>On the leaderboard: <b>#${week.rank}</b> this week · <b>#${all.rank}</b> all time</span>`
-      : `<span>Posted. Your best this week is ${m(week.best)} (<b>#${week.rank}</b>)</span>`;
+      ? `<b>#${week.rank}</b> this week · <b>#${all.rank}</b> all time`
+      : `Posted · your best is <b>#${week.rank}</b> this week`;
   } else if (run.status === 'failed') {
-    html = FAIL_TEXT[run.error]
-      ? `<span>${FAIL_TEXT[run.error]}</span>`
-      : `<span>Couldn't post this run.</span><button data-act="retry">Retry</button>`;
+    html = FAIL_TEXT[run.error] || `Couldn't post this run · <button class="link-btn" data-act="retry">Retry</button>`;
   } else if (st === 'in' || run.distance < 1) {
     html = '';
   } else {
     acct.prepare();
-    html = `<span>Sign up to put this ${m(run.distance)} run on the leaderboard</span><button data-act="signup">Sign up</button>`;
+    html = `<button class="link-btn" data-act="signup">Sign in</button> to post this run`;
   }
   msg.innerHTML = html;
+  msg.hidden = !html;
 }
 
 async function post() {
@@ -74,7 +70,7 @@ async function post() {
   if (r === run) renderLine();
 }
 
-line.addEventListener('click', async (e) => {
+msg.addEventListener('click', async (e) => {
   const act = e.target.closest('button')?.dataset.act;
   e.target.blur?.();
   if (act === 'retry') post();
@@ -108,6 +104,7 @@ function buildBoard() {
   el.innerHTML = `
     <div class="card board-card">
       <section class="above">
+        <button class="board-x" data-act="close" aria-label="Close"><svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true"><path d="M5 5 L15 15 M15 5 L5 15" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg></button>
         <h2 id="board-title">Leaderboard</h2>
         <div class="board-tabs" role="tablist">
           <button role="tab" data-period="week">This week</button>
@@ -118,8 +115,7 @@ function buildBoard() {
         <ol class="board-rows" aria-live="polite"></ol>
         <div class="board-foot">
           <span class="board-who"></span>
-          <button data-act="account"></button>
-          <button data-act="close" class="primary">Close</button>
+          <button data-act="account" class="primary">Sign in</button>
         </div>
       </section>
     </div>`;
@@ -130,13 +126,9 @@ function buildBoard() {
     if (btn.dataset.period) { board.period = btn.dataset.period; loadBoard(); }
     if (btn.dataset.act === 'close') closeBoard();
     if (btn.dataset.act === 'account') {
-      if (acct.getState().status === 'in') {
-        await acct.signOut();
-      } else {
-        try {
-          if (await acct.signIn() && onGameOver() && run && run.status === 'new') post();
-        } catch (err) {}
-      }
+      try {
+        if (await acct.signIn() && onGameOver() && run && run.status === 'new') post();
+      } catch (err) {}
       loadBoard();
     }
   });
@@ -154,7 +146,7 @@ async function loadBoard() {
   el.querySelectorAll('[data-period]').forEach((b) => b.setAttribute('aria-selected', String(b.dataset.period === board.period)));
   const st = acct.getState();
   el.querySelector('.board-who').textContent = st.status === 'in' ? `Signed in as ${st.nickname}` : 'Sign in to get on the board';
-  el.querySelector('[data-act=account]').textContent = st.status === 'in' ? 'Sign out' : 'Sign in';
+  el.querySelector('[data-act=account]').hidden = st.status === 'in';
   const rows = el.querySelector('.board-rows');
   rows.innerHTML = '<li class="board-note">Loading…</li>';
   try {
@@ -212,8 +204,8 @@ function renderAccount() {
   if (!known) return;
   if (st.status === 'in') {
     const who = `<span><i class="who-label">Signed in as </i><b>${esc(st.nickname)}</b></span>`;
-    chip.innerHTML = `${who}<button data-act="signout">Sign out</button>`;
-    pauseLine.innerHTML = `${who}<button class="link-btn" data-act="signout">Sign out</button>`;
+    chip.innerHTML = who;
+    pauseLine.innerHTML = who;
   } else {
     acct.prepare();
     chip.innerHTML = '<button class="primary" data-act="signin">Sign in</button>';
@@ -226,8 +218,7 @@ async function accountAction(e) {
   if (!btn) return;
   btn.blur();
   try {
-    if (btn.dataset.act === 'signout') await acct.signOut();
-    else if (await acct.signIn() && onGameOver() && run && run.status === 'new') post();
+    if (await acct.signIn() && onGameOver() && run && run.status === 'new') post();
   } catch (err) {}
 }
 chip.addEventListener('click', accountAction);

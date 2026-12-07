@@ -306,7 +306,7 @@
     .touch-only { display: none; }
     @media (pointer: coarse) {
       body.playing .touch { display: block; }
-      .title kbd, #skip kbd, .key-only { display: none; }
+      .title kbd, .banner kbd, #skip kbd, .key-only { display: none; }
       .card li.touch-only { display: flex; }
     }
 
@@ -408,16 +408,17 @@
 
   <div class="banner" id="done" role="status" hidden>
     <div class="above"><h1 id="done-title">Game over</h1></div>
-    <div class="below">
-      <span class="result" id="done-time"></span>
-      <span class="result" id="done-dist"></span>
-      <span class="result" id="done-best"></span>
+    <div class="below done-below">
+      <span class="done-dist" id="done-dist"></span>
+      <div class="done-meta"><span id="done-time"></span><span id="done-best"></span><span id="done-msg" hidden></span></div>
       <div class="actions">
-        <button class="primary" id="replay">Play again</button>
+        <a class="nav-link" href="/">← Games</a>
+        <button class="board-open" hidden>Leaderboard</button>
         <button id="share" hidden>Share</button>
+        <button class="primary" id="replay">Play again <kbd>Space</kbd></button>
       </div>
+      <div class="board-ts" id="done-ts"></div>
     </div>
-    <div class="board-line" id="done-board" hidden></div>
   </div>
 
   <script src="game.js"></script>
