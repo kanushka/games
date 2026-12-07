@@ -80,12 +80,13 @@ function replay(seed, inputs, seconds = 90) {
   return { dist: +ml.ball.dist.toFixed(6), time: +ml.ball.time.toFixed(6), dead: ml.ball.dead?.kind ?? null };
 }
 
-// Recorded from main before any game-feel work. Visual-only changes must not move these.
+// Physics 2 (faster flip). Visual-only changes must not move these; a physics
+// change must bump PHYSICS in game.js and re-record them.
 const GOLDEN = {
-  1: { dist: 93.964673, time: 38.0625, dead: 'stuck' },
+  1: { dist: 93.964673, time: 37.925, dead: 'stuck' },
   7: { dist: 119.339364, time: 22.3625, dead: 'stall' },
   42: { dist: 144.646585, time: 24.0625, dead: 'stall' },
-  2024: { dist: 144.893627, time: 56.754167, dead: 'stuck' },
+  2024: { dist: 144.893627, time: 56.616667, dead: 'stuck' },
 };
 
 for (const seed of Object.keys(GOLDEN).map(Number)) {

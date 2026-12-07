@@ -6,6 +6,7 @@ export const GAMES = {
     stepsPerSecond: 240,
     metresPerFlip: 400,
     logCharsPerSecond: 120,
+    physics: [1, 2],
   },
 };
 

@@ -21,6 +21,9 @@ export async function onRequestPost({ request, env }) {
   const rules = gameRules(b?.game);
   if (!rules) return fail(404, 'unknown-game');
   const { distance, duration, runId, inputs } = b;
+  // Clients from before physics versions send none: those ran physics 1.
+  const physics = b.physics ?? 1;
+  if (!rules.physics.includes(physics)) return fail(400, 'bad-physics');
   if (typeof runId !== 'string' || !RUN_ID.test(runId)) return fail(400, 'no-run');
   if (!Number.isFinite(distance) || distance < 0) return fail(400, 'bad-distance');
   if (!Number.isFinite(duration) || duration <= 0 || duration > rules.maxDuration) return fail(400, 'bad-duration');
@@ -38,14 +41,14 @@ export async function onRequestPost({ request, env }) {
   let inserted;
   try {
     [inserted] = await env.DB.batch([
-      env.DB.prepare(`INSERT INTO scores (player_id, game_id, distance, seed, duration, inputs, created_at, run_id)
-        SELECT r.player_id, r.game_id, ?1, r.seed, ?2, ?3, ?4, r.id FROM runs r
+      env.DB.prepare(`INSERT INTO scores (player_id, game_id, distance, seed, duration, inputs, created_at, run_id, physics)
+        SELECT r.player_id, r.game_id, ?1, r.seed, ?2, ?3, ?4, r.id, ?13 FROM runs r
         WHERE r.id = ?5 AND r.player_id = ?6 AND r.game_id = ?7 AND r.used_at IS NULL
           AND r.started_at >= ?8 AND r.started_at <= ?9
           AND NOT EXISTS (SELECT 1 FROM scores WHERE player_id = ?6 AND game_id = ?7 AND created_at > ?10)
           AND (SELECT COUNT(*) FROM scores WHERE player_id = ?6 AND game_id = ?7 AND created_at > ?11) < ?12`)
         .bind(distance, duration, inputs, at, runId, player.id, b.game,
-          at - RUN_TTL_MS, at - duration * 1000 + RUN_CLOCK_SLACK_MS, at - MIN_GAP_MS, at - 3600000, MAX_PER_HOUR),
+          at - RUN_TTL_MS, at - duration * 1000 + RUN_CLOCK_SLACK_MS, at - MIN_GAP_MS, at - 3600000, MAX_PER_HOUR, physics),
       env.DB.prepare('UPDATE runs SET used_at = ?1 WHERE id = ?2 AND used_at IS NULL AND EXISTS (SELECT 1 FROM scores WHERE run_id = ?2)')
         .bind(at, runId),
     ]);

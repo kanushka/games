@@ -92,6 +92,27 @@ test('a legitimate run posts once and shows on the board', async () => {
   assert.ok(!JSON.stringify(board.body).includes('dev:'));
 });
 
+test('scores store their physics version; none means 1', async () => {
+  const env = setup();
+  const a = await newRun(env);
+  assert.equal((await score(env, 'alice', legit(a.runId, { physics: 2 }))).status, 201);
+  const b = await newRun(env, 'bob');
+  assert.equal((await score(env, 'bob', legit(b.runId))).status, 201);
+  const rows = env.DB.raw.prepare('SELECT player_id, physics FROM scores ORDER BY player_id').all();
+  assert.deepEqual(rows.map((r) => r.physics), [2, 1]);
+});
+
+test('unknown physics versions are rejected', async () => {
+  const env = setup();
+  const run = await newRun(env);
+  for (const physics of [0, 3, '2', 1.5, null]) {
+    const r = await score(env, 'alice', legit(run.runId, { physics }));
+    if (physics === null) { assert.equal(r.status, 201); continue; }
+    assert.equal(r.status, 400, `physics ${physics}`);
+    assert.equal(r.body.error, 'bad-physics');
+  }
+});
+
 test('forged submission without a run is rejected', async () => {
   const env = setup();
   const r = await score(env, 'alice', { game: 'mirrorline', distance: 388840, duration: 21600, seed: 1, inputs: null });
