@@ -154,42 +154,6 @@ export async function signOut() {
   set({ status: 'out', nickname: null });
 }
 
-// ---- Turnstile ------------------------------------------------------------
-let turnstileLoad = null;
-function loadTurnstile() {
-  turnstileLoad ||= new Promise((resolve, reject) => {
-    const s = document.createElement('script');
-    s.src = 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit';
-    s.async = true;
-    s.onload = () => resolve(window.turnstile);
-    s.onerror = () => { turnstileLoad = null; reject(new Error('turnstile load')); };
-    document.head.appendChild(s);
-  });
-  return turnstileLoad;
-}
-
-// A fresh single-use token. The widget stays invisible unless Cloudflare
-// wants an interaction, in which case it appears inside `container`.
-export async function turnstileToken(container, action) {
-  await loadConfig();
-  const ts = await loadTurnstile();
-  return new Promise((resolve, reject) => {
-    const box = document.createElement('div');
-    container.appendChild(box);
-    const timer = setTimeout(() => done(reject, new Error('turnstile timeout')), 60000);
-    const done = (fn, v) => { clearTimeout(timer); try { ts.remove(id); } catch (e) {} box.remove(); fn(v); };
-    const id = ts.render(box, {
-      sitekey: config.turnstileSiteKey,
-      appearance: 'interaction-only',
-      theme: 'dark',
-      ...(action ? { action } : {}),
-      callback: (t) => done(resolve, t),
-      'error-callback': () => done(reject, new Error('turnstile')),
-      'timeout-callback': () => done(reject, new Error('turnstile timeout')),
-    });
-  });
-}
-
 // ---- Nickname dialog --------------------------------------------------------
 const NICK = /^[A-Za-z0-9_-]{3,16}$/;
 const ERRORS = {
@@ -266,4 +230,4 @@ function pickNickname() {
   });
 }
 
-window.kgAccount = { ready, prepare, getState, onChange, signIn, signOut, api, turnstileToken, available };
+window.kgAccount = { ready, prepare, getState, onChange, signIn, signOut, api, available };

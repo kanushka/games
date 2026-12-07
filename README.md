@@ -9,7 +9,7 @@ K7 Arcade: small browser games by Kanushka Gayan. Static files, deployed by Clou
 
 Playing never needs an account; getting on a leaderboard does. One K7 Arcade account (Google sign-in via Firebase Auth, plus a unique public nickname) works across all games.
 
-- `account/` — shared client: sign-in, nickname dialog, Turnstile, `window.kgAccount`
+- `account/` — shared client: sign-in, nickname dialog, `window.kgAccount`
 - `functions/api/` — Pages Functions: `config`, `me`, `players`, `scores`, `leaderboard`
 - `migrations/` — D1 schema (`games`, `players`, `scores`)
 - `mirrorline/board.js` — Mirrorline's game-over strip and leaderboard view
@@ -29,12 +29,11 @@ With `DEV_AUTH=1` and no Firebase vars, sign-in asks for a dev name instead of G
 
 ### Setup
 
-Done: Firebase project `kanushka-games` (Google sign-in on, `games.kanushka.com` authorized, web app registered), D1 `games` created and migrated, Turnstile widget `games.kanushka.com` (Managed). Public Firebase IDs and the D1 binding live in `wrangler.toml`.
+Done: Firebase project `kanushka-games` (Google sign-in on, `games.kanushka.com` authorized, web app registered), D1 `games` created and migrated. Public Firebase IDs and the D1 binding live in `wrangler.toml`.
 
 Secrets, set once on the Pages project (dashboard → `games` → Settings → Variables and Secrets → Production, type Secret, or the commands below):
 
 - `FIREBASE_API_KEY` — Firebase console → Project settings → Your apps → web app config `apiKey`
-- `TURNSTILE_SITE_KEY`, `TURNSTILE_SECRET` — Cloudflare → Turnstile → `games.kanushka.com` widget
 
 ```bash
 npx wrangler@4 pages secret put FIREBASE_API_KEY --project-name games

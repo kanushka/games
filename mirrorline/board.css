@@ -15,7 +15,6 @@
 #done .done-below .nav-link:hover { color: var(--paper); border-color: transparent; }
 .banner #replay { display: inline-flex; align-items: center; gap: 10px; padding: 10px 14px 10px 20px; background: var(--ash); color: var(--ink); border-color: var(--ash); }
 .banner #replay kbd { border-color: var(--ink); }
-#done .done-below .board-ts:not(:empty) { margin-top: 14px; }
 
 /* Pause menu: a thin strip under the banner. */
 .board-line {
@@ -28,7 +27,6 @@
 }
 .board-line b { color: var(--paper); font-weight: 600; }
 .banner .board-line button { padding: 6px 14px; font-size: 14px; }
-.board-ts:empty { display: none; }
 
 /* Leaderboard: the help card, split by the line. */
 .board {

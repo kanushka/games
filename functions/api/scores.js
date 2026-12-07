@@ -1,29 +1,10 @@
 import { json, fail, readJsonCapped, TooLarge, playerFor } from '../_shared/http.js';
-import { isLocal } from '../_shared/auth.js';
 import { since, standing } from '../_shared/board.js';
 import { gameRules, checkInputs, RUN_ID, RUN_TTL_MS, RUN_CLOCK_SLACK_MS } from '../_shared/runs.js';
 
 const MAX_BODY = 300 * 1024;
 const MIN_GAP_MS = 5000;
 const MAX_PER_HOUR = 60;
-const TURNSTILE_HOST = 'games.kanushka.com';
-const TURNSTILE_ACTION = 'score';
-// Cloudflare's test secrets answer with hostname example.com.
-const DEV_TURNSTILE_HOSTS = new Set(['localhost', '127.0.0.1', 'example.com']);
-
-export async function turnstileOk(request, env, token) {
-  if (!env.TURNSTILE_SECRET) return false;
-  const form = new FormData();
-  form.append('secret', env.TURNSTILE_SECRET);
-  form.append('response', token);
-  const ip = request.headers.get('cf-connecting-ip');
-  if (ip) form.append('remoteip', ip);
-  const res = await fetch('https://challenges.cloudflare.com/turnstile/v0/siteverify', { method: 'POST', body: form });
-  const out = await res.json().catch(() => ({}));
-  if (out.success !== true) return false;
-  if (isLocal(request)) return DEV_TURNSTILE_HOSTS.has(out.hostname);
-  return out.hostname === TURNSTILE_HOST && out.action === TURNSTILE_ACTION;
-}
 
 export async function onRequestPost({ request, env }) {
   const { uid, player } = await playerFor(request, env);
@@ -46,15 +27,12 @@ export async function onRequestPost({ request, env }) {
   if (distance > duration * rules.speed + rules.slack) return fail(422, 'implausible');
   const bad = checkInputs(rules, inputs, duration, distance);
   if (bad) return fail(bad === 'implausible' ? 422 : 400, bad);
-  if (typeof b.turnstile !== 'string' || !b.turnstile) return fail(400, 'no-turnstile');
 
   const now = Date.now();
   const run = await env.DB.prepare('SELECT player_id, game_id, started_at, used_at FROM runs WHERE id = ?').bind(runId).first();
   if (!run || run.player_id !== player.id || run.game_id !== b.game || run.started_at < now - RUN_TTL_MS) return fail(403, 'bad-run');
   if (run.used_at != null) return fail(409, 'run-used');
   if (duration * 1000 > now - run.started_at + RUN_CLOCK_SLACK_MS) return fail(422, 'implausible');
-
-  if (!(await turnstileOk(request, env, b.turnstile))) return fail(403, 'turnstile');
 
   const at = Date.now();
   let inserted;

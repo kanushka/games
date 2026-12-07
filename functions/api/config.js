@@ -10,7 +10,6 @@ export function onRequestGet({ request, env }) {
   } : null;
   return json({
     firebase,
-    turnstileSiteKey: env.TURNSTILE_SITE_KEY || null,
     devAuth: devAuth(request, env),
   }, 200, { 'cache-control': 'public, max-age=300' });
 }

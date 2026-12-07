@@ -4,7 +4,6 @@ const acct = window.kgAccount;
 const GAME = 'mirrorline';
 const $ = (id) => document.getElementById(id);
 const msg = $('done-msg');
-const tsBox = $('done-ts');
 const openers = document.querySelectorAll('.board-open');
 const m = (d) => `${Math.floor(d)} m`;
 
@@ -84,10 +83,9 @@ async function post() {
   r.status = 'posting';
   renderLine();
   try {
-    const turnstile = await acct.turnstileToken(tsBox, 'score');
     r.result = await acct.api('/api/scores', {
       method: 'POST',
-      body: { game: GAME, runId: r.runId, distance: r.distance, duration: r.duration, inputs: r.inputs, turnstile },
+      body: { game: GAME, runId: r.runId, distance: r.distance, duration: r.duration, inputs: r.inputs },
     });
     r.status = 'posted';
     if (board.el && !board.el.hidden) loadBoard();

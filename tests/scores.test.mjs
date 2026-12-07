@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
-import { onRequestPost as postScore, turnstileOk } from '../functions/api/scores.js';
+import { onRequestPost as postScore } from '../functions/api/scores.js';
 import { onRequestPost as postRun } from '../functions/api/runs.js';
 import { onRequestGet as getBoard } from '../functions/api/leaderboard.js';
 import { GAMES, checkInputs } from '../functions/_shared/runs.js';
@@ -38,8 +38,7 @@ function d1() {
   };
 }
 
-let turnstileReply = { success: true, hostname: 'localhost' };
-globalThis.fetch = async () => new Response(JSON.stringify(turnstileReply));
+globalThis.fetch = async (url) => { throw new Error(`unexpected fetch ${url}`); };
 
 function setup() {
   const DB = d1();
@@ -47,7 +46,7 @@ function setup() {
     DB.raw.prepare('INSERT INTO players (id, uid, nickname, nickname_key, created_at) VALUES (?, ?, ?, ?, 0)')
       .run(i + 1, `dev:${name}`, name, name);
   }
-  return { DB, DEV_AUTH: '1', TURNSTILE_SECRET: 'test' };
+  return { DB, DEV_AUTH: '1' };
 }
 
 const req = (path, who, body, init = {}) => new Request(`http://localhost${path}`, {
@@ -74,7 +73,7 @@ async function newRun(env, who = 'alice', ageMs = 120000) {
 // 60 s of play: right held from the start, a flip every few seconds.
 const steps = (s) => (s * 240).toString(36);
 const LOG = ['0.2', ...Array.from({ length: 12 }, (_, i) => `${steps(4 + i * 4)}.6`), `${steps(59)}.0`].join(' ');
-const legit = (runId, extra = {}) => ({ game: 'mirrorline', runId, distance: 420, duration: 60, inputs: LOG, turnstile: 't', ...extra });
+const legit = (runId, extra = {}) => ({ game: 'mirrorline', runId, distance: 420, duration: 60, inputs: LOG, ...extra });
 const score = (env, who, body) => call(postScore, env, req('/api/scores', who, body));
 
 test('a legitimate run posts once and shows on the board', async () => {
@@ -95,7 +94,7 @@ test('a legitimate run posts once and shows on the board', async () => {
 
 test('forged submission without a run is rejected', async () => {
   const env = setup();
-  const r = await score(env, 'alice', { game: 'mirrorline', distance: 388840, duration: 21600, seed: 1, inputs: null, turnstile: 't' });
+  const r = await score(env, 'alice', { game: 'mirrorline', distance: 388840, duration: 21600, seed: 1, inputs: null });
   assert.equal(r.status, 400);
   assert.equal(r.body.error, 'no-run');
   const made = await score(env, 'alice', legit('A'.repeat(22)));
@@ -195,27 +194,11 @@ test('parallel posts cannot beat the gap', async () => {
   assert.deepEqual(out.map((o) => o.status).sort(), [201, 429, 429]);
 });
 
-test('turnstile must come from an allowed host', async () => {
+test('posting needs no human check', async () => {
   const env = setup();
   const run = await newRun(env);
-  turnstileReply = { success: true, hostname: 'evil.example' };
-  try {
-    assert.equal((await score(env, 'alice', legit(run.runId))).body.error, 'turnstile');
-  } finally {
-    turnstileReply = { success: true, hostname: 'localhost' };
-  }
-  const prod = (reply) => {
-    turnstileReply = reply;
-    return turnstileOk(new Request('https://games.kanushka.com/api/scores'), { TURNSTILE_SECRET: 's' }, 't');
-  };
-  try {
-    assert.equal(await prod({ success: true, hostname: 'games.kanushka.com', action: 'score' }), true);
-    assert.equal(await prod({ success: true, hostname: 'games.kanushka.com', action: '' }), false);
-    assert.equal(await prod({ success: true, hostname: 'localhost', action: 'score' }), false);
-    assert.equal(await prod({ success: false, hostname: 'games.kanushka.com', action: 'score' }), false);
-  } finally {
-    turnstileReply = { success: true, hostname: 'localhost' };
-  }
+  const r = await score(env, 'alice', legit(run.runId));
+  assert.equal(r.status, 201);
 });
 
 test('hidden scores leave the board', async () => {
