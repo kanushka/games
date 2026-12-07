@@ -206,7 +206,18 @@
     .banner button.primary { background: var(--paper); color: var(--ink); }
     .banner .actions { display: flex; gap: 12px; }
     @keyframes open { from { clip-path: inset(50% 0 50% 0); } to { clip-path: inset(0 0 0 0); } }
+    .settings {
+      display: flex; flex-wrap: wrap; justify-content: center; gap: 10px 22px;
+      padding: 12px 24px 14px; background: var(--soot); color: var(--mid);
+      border-top: 1px solid #333; font: 400 15px var(--text);
+    }
+    .set { display: flex; align-items: center; gap: 10px; }
+    .seg { display: inline-flex; border: 1.5px solid var(--mid); border-radius: 999px; overflow: hidden; }
+    .banner .seg button { border: 0; border-radius: 0; padding: 6px 12px; font-size: 14px; color: var(--paper); background: transparent; }
+    .banner .seg button[aria-pressed="true"] { background: var(--paper); color: var(--ink); }
     @media (prefers-reduced-motion: reduce) { .banner { animation: none; } }
+    body.rm .banner { animation: none; }
+    body.rm .title.leaving { animation-duration: 1ms; }
 
     /* Title screen: the name sits on the line and is reflected below it.
        Difference blending makes it black over white and white over black. */
@@ -404,6 +415,12 @@
         <button class="board-open" hidden>Leaderboard</button>
         <a class="nav-link" href="/">← Games</a>
       </div>
+    </div>
+    <div class="settings" id="settings">
+      <div class="set"><span>Sound <kbd class="key-only">M</kbd></span><div class="seg" data-set="sound"><button data-v="1">On</button><button data-v="0">Off</button></div></div>
+      <div class="set"><span>Music</span><div class="seg" data-set="music"><button data-v="1">On</button><button data-v="0">Off</button></div></div>
+      <div class="set"><span>Shake</span><div class="seg" data-set="shake"><button data-v="0">Off</button><button data-v="1">Low</button><button data-v="2">Full</button></div></div>
+      <div class="set"><span>Motion</span><div class="seg" data-set="motion"><button data-v="full">Full</button><button data-v="reduced">Reduced</button></div></div>
     </div>
     <div class="board-line" id="pause-account" hidden></div>
   </div>
