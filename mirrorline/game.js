@@ -520,9 +520,10 @@ function endlessStep(dt, prevS, prevX) {
         }
         break;
       case 'turnstile':
-        if (!it.used && prevS != null && ball.flipT >= 1 && prevS < sFromX(it.x) && ball.s >= sFromX(it.x)) {
-          it.used = true;
-          forceFlip();
+        // Every pass through it, either way, swaps your side.
+        if (prevS != null && ball.flipT >= 1) {
+          const ts = it.s ?? (it.s = sFromX(it.x));
+          if ((prevS - ts) * (ball.s - ts) < 0) forceFlip();
         }
         break;
     }
