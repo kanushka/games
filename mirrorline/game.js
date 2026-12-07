@@ -198,6 +198,11 @@ const FLIP_BUFFER = 0.45; // seconds a flip pressed too early waits to happen
 function currentOffset() {
   const t = Math.min(ball.flipT, 1);
   if (t >= 1) return ball.side;
+  return ball.flipFrom * flipOffset(t);
+}
+
+// Offset in radii from the starting side, for flip progress t in 0..1.
+function flipOffset(t) {
   let d;
   if (t < HOP_END) {
     d = 1 + HOP * Math.sin((t / HOP_END) * Math.PI / 2);
@@ -207,7 +212,7 @@ function currentOffset() {
     d = 1 + HOP - (2 + HOP) * e;          // 1+HOP down to -1
     d -= 0.25 * Math.sin(u * Math.PI);    // slight overshoot past the line
   }
-  return ball.flipFrom * d;
+  return d;
 }
 
 function ballCenter() {
@@ -775,8 +780,7 @@ function render() {
   // ball is black in the white world and white in the black world.
   if (ball.dead) drawDead();
   else if (!onTitle()) { // the ball arrives when play starts
-    drawBallInSide(c.x, c.y, 1);
-    drawBallInSide(c.x, c.y, -1);
+    drawLiveBall(c);
     if (ball.stall > 0.8 || (ball.tokens === 0 && ball.idle > 2)) {
       ctx.strokeStyle = '#8a8a8a';
       ctx.lineWidth = 3;
@@ -803,6 +807,79 @@ function drawBallInSide(cx, cy, side, rx = R, ry = R, notch = true) {
   drawBallPart(cx, cy, side, rx, ry, notch, -side, null);
 }
 
+// Flip juice, drawn only: stretch along the dive, squash on landing, a short
+// trail and a ripple where the ball crosses the line. It reads the ball's
+// state each frame and never writes it.
+let ballTilt = 0;
+const juice = { last: 0, prevOff: 1, prevFlipT: 1, sq: 0, trail: [], ripples: [] };
+
+function drawLiveBall(c) {
+  const now = performance.now(), dt = Math.min(0.05, Math.max(0, (now - juice.last) / 1000));
+  juice.last = now;
+  if (reducedMotion() || ball.air) {
+    juice.trail.length = 0;
+    juice.ripples.length = 0;
+    juice.prevFlipT = ball.flipT;
+    drawBallInSide(c.x, c.y, 1);
+    drawBallInSide(c.x, c.y, -1);
+    return;
+  }
+  const off = currentOffset();
+  if (ball.flipT < 1 && Math.sign(off) !== Math.sign(juice.prevOff)) juice.ripples.push({ x: c.x, t: 0 });
+  if (juice.prevFlipT < 1 && ball.flipT >= 1) juice.sq = 1;
+  juice.prevOff = off;
+  juice.prevFlipT = ball.flipT;
+  juice.sq = Math.max(0, juice.sq - dt / 0.12);
+  drawRipples(dt);
+
+  const tg = tanAt(ball.s), nx = tg.y, ny = -tg.x;
+  let rx = R, ry = R, cx = c.x, cy = c.y;
+  if (ball.flipT < 1) {
+    const t = ball.flipT, h = 0.02;
+    const speed = Math.abs(flipOffset(Math.min(1, t + h)) - flipOffset(Math.max(0, t - h))) / (2 * h * FLIP_TIME);
+    const k = 1 + Math.min(0.3, speed * 0.03);
+    ry = R * k; rx = R / k;
+    juice.trail.push(cx, cy);
+    if (juice.trail.length > 8) juice.trail.splice(0, 2);
+  } else {
+    juice.trail.length = 0;
+    if (juice.sq > 0) {
+      ry = R * (1 - 0.22 * juice.sq); rx = R * (1 + 0.22 * juice.sq);
+      cx += nx * ball.side * (ry - R); cy += ny * ball.side * (ry - R);
+    }
+  }
+  ballTilt = Math.atan2(tg.y, tg.x);
+  for (let i = 0; i < juice.trail.length; i += 2) {
+    ctx.globalAlpha = 0.07 * (i / 2 + 1);
+    drawBallInSide(juice.trail[i], juice.trail[i + 1], 1, R * 0.92, R * 0.92, false);
+    drawBallInSide(juice.trail[i], juice.trail[i + 1], -1, R * 0.92, R * 0.92, false);
+  }
+  ctx.globalAlpha = 1;
+  drawBallInSide(cx, cy, 1, rx, ry);
+  drawBallInSide(cx, cy, -1, rx, ry);
+  ballTilt = 0;
+}
+
+function drawRipples(dt) {
+  const LIFE = 0.6;
+  juice.ripples = juice.ripples.filter((r) => (r.t += dt) < LIFE);
+  for (const r of juice.ripples) {
+    const fade = 1 - r.t / LIFE;
+    ctx.strokeStyle = GREY;
+    ctx.lineWidth = 3;
+    ctx.globalAlpha = fade;
+    ctx.beginPath();
+    for (let dx = -72; dx <= 72; dx += 4) {
+      const s = sFromX(r.x + dx), p = posAt(s), tg = tanAt(s);
+      const a = 7 * fade * Math.exp(-dx * dx / 1500) * Math.sin(r.t * 28 - Math.abs(dx) * 0.09);
+      const x = p.x + tg.y * a, y = p.y - tg.x * a;
+      if (dx === -72) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+    }
+    ctx.stroke();
+  }
+  ctx.globalAlpha = 1;
+}
+
 // `look` is the side whose colours to use; `area` limits drawing along x.
 function drawBallPart(cx, cy, side, rx, ry, notch, look, area) {
   ctx.save();
@@ -811,7 +888,7 @@ function drawBallPart(cx, cy, side, rx, ry, notch, look, area) {
   ctx.clip();
   ctx.fillStyle = look < 0 ? INK : '#fff';
   ctx.beginPath();
-  ctx.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2);
+  ctx.ellipse(cx, cy, rx, ry, ballTilt, 0, Math.PI * 2);
   ctx.fill();
   if (!notch) { ctx.restore(); return; }
   ctx.fillStyle = look < 0 ? '#fff' : INK;
