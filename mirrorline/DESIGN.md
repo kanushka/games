@@ -19,7 +19,7 @@ A seeded run built from chunks, harder as distance grows.
 
 - **Energy:** the arrows drain it; rolling faster downhill under gravity refills it. Shards top it up.
 - **Flip tokens:** start with 8 (max 10); each flip costs one; token pickups give them back. Early on most pickups are flips, and each hill or pit pays one back.
-- **Fail:** touch a hazard on your side, fall into a gap, stall with no energy, or get nowhere for 6 s with no flips left.
+- **Fail:** touch a hazard on your side, get flung off by a swap zone, stall with no energy, or get nowhere for 6 s with no flips left.
 - **Score:** distance. The best run shows as a dashed ghost line.
 
 | Hazard | Behaviour |
@@ -27,7 +27,7 @@ A seeded run built from chunks, harder as distance grows.
 | Cactus | Above the line only; the ball pops (blast) on contact |
 | Saw blade | Half sunk into the line, one-sided, spinning; blast on contact |
 | Bomb | One-sided, fuse lit; blows up on contact |
-| Gap | Line breaks; too slow and you fall through |
+| Swap zone | The worlds swap colours, so gravity pushes away from the line on both sides; the ball flies in an arc, and too slow it falls up (or down) and is lost. A dashed preview shows the arc ahead |
 | Run-up hill | Too steep to push up, with a saw underneath so you can't flip past |
 | Rolling rock | Released down a slope toward you; flip out of its world. Flattens the ball (air out) |
 | Timed shutter | Doors open and close on a beat; closed = wall |

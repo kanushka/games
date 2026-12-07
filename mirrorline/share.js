@@ -41,15 +41,8 @@
     ctx.fillStyle = INK;
     ctx.fill();
 
-    for (const g of world.gaps) {
-      if (g.x1 < x0 || g.x0 > x1) continue;
-      ctx.fillStyle = '#b9b9b6';
-      const gy = ty(posAt(sFromX(g.x0)).y);
-      ctx.fillRect(tx(g.x0), gy - 120, (g.x1 - g.x0) * K, 240);
-    }
-
     const r = R * K * 1.8;
-    const c = d.kind === 'fall' ? { x: d.x, y: d.y } : centerAt(sFromX(d.x), r / K, d.side);
+    const c = ['fall', 'up', 'down'].includes(d.kind) ? { x: d.x, y: d.y } : centerAt(sFromX(d.x), r / K, d.side);
     ctx.fillStyle = d.side > 0 ? INK : PAPER;
     ctx.beginPath(); ctx.arc(tx(c.x), ty(c.y), r, 0, Math.PI * 2); ctx.fill();
 

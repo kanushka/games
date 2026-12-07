@@ -21,7 +21,7 @@ const FAR_ABOVE = -5000, FAR_BELOW = WORLD_H + 5000; // fill edges past any scre
 // pieces use a smooth cosine shape; straight pieces keep sharp corners.
 // Things on the line live in one world only: side 1 = above, -1 = below.
 class Track {
-  constructor(y = 300) { this.x = 0; this.y = y; this.pts = [[0, y]]; this.items = []; this.gaps = []; }
+  constructor(y = 300) { this.x = 0; this.y = y; this.pts = [[0, y]]; this.items = []; this.swaps = []; }
   to(dx, up, straight) {
     this.x += dx; this.y -= up;
     this.pts.push(straight ? [this.x, this.y, 'l'] : [this.x, this.y]);
@@ -42,7 +42,7 @@ class Track {
     return this;
   }
   spot(len, kind, side, extra) { return this.flat(len / 2).put(kind, side, extra).flat(len / 2); }
-  gap(w) { this.gaps.push({ x0: this.x, x1: this.x + w }); return this.flat(w); }
+  swap(w) { this.swaps.push({ x0: this.x, x1: this.x + w }); return this.flat(w); }
 }
 
 // ---- Line geometry --------------------------------------------------------
@@ -252,6 +252,14 @@ function step(dt) {
 
   hitCorners(prev, ball.s);
   if (ball.air) return;
+  if (ball.flipT >= 1 && inSwap(ballCenter().x)) {
+    // Both worlds swap here, so gravity points away from the line on either
+    // side: the ball lifts off and only its speed carries it across.
+    const c = ballCenter();
+    ball.air = { x: c.x, y: c.y, vx: t.x * ball.v, vy: t.y * ball.v, swap: true };
+    ball.trail = [];
+    return;
+  }
 
   if (ball.s < sMin) { ball.s = sMin; ball.v = 0; }
   if (ball.s > sMax) { ball.s = sMax; ball.v = 0; }
@@ -307,7 +315,9 @@ function airStep(dt) {
   const A = ball.air;
   const input = ball.energy <= 0 ? 0 : (keys.right ? 1 : 0) - (keys.left ? 1 : 0);
   A.vx += input * DRIVE * AIR_CONTROL * dt;
-  A.vy += ball.side * G * AIR_GRAVITY * dt;
+  const flipped = inSwap(A.x);
+  if (flipped && !A.swap) { A.swap = true; ball.trail = []; }
+  A.vy += (flipped ? -1 : 1) * ball.side * G * AIR_GRAVITY * dt;
   A.x += A.vx * dt;
   A.y += A.vy * dt;
 
@@ -326,14 +336,22 @@ function airStep(dt) {
       best = { d, k, t, above };
     }
   }
-  if (best && (best.d < R || best.above * ball.side < 0)) {
+  if (A.swap && ball.trail && ball.trail.length < 400) ball.trail.push(A.x, A.y);
+  if (best && !flipped && (best.d < R || best.above * ball.side < 0)) {
     const p = P[best.k], q = P[best.k + 1];
     ball.s = p.s + (q.s - p.s) * best.t;
     const tg = tanAt(ball.s);
     ball.v = Math.max(-MAX_V, Math.min(MAX_V, A.vx * tg.x + A.vy * tg.y));
     ball.air = null;
+    ball.trailEnd = ball.time;
   }
   if (A.x < P[1].x + R) { A.x = P[1].x + R; A.vx = 0; }
+}
+
+function inSwap(x) {
+  if (!world) return false;
+  for (const z of world.swaps) if (x >= z.x0 && x <= z.x1) return true;
+  return false;
 }
 
 function segIndexAtX(x) {
@@ -355,13 +373,13 @@ function segDir(k) {
 // A run built from chunks picked by a seeded generator, harder with distance.
 // Energy pays for the arrows, tokens pay for flips; hazards end the run.
 let mode = 'endless'; // or 'tutorial'
-let world = null; // { track, rng, items, gaps, lastChunk, best, startX }
+let world = null; // { track, rng, items, swaps, lastChunk, best, startX }
 
 const START_TOKENS = 8;
 const MAX_TOKENS = 10;
 const DRAIN = 0.08;      // energy per second of pushing
 const REFILL = 1.2e-6;    // energy per unit of gravity's work
-const GAP_SPEED = 220;    // slower than this over a gap and you fall in
+const LOST_AT = 320;      // this far from the line, flung by a swap zone, and the ball is gone
 const M_PER_UNIT = 1 / 20;
 const DEATH_TIME = 1.2;
 const STUCK_TIME = 6;     // seconds without progress, out of flips, before game over   // seconds of fail animation before the banner
@@ -385,7 +403,7 @@ const CHUNKS = [
   { id: 'bomb', min: 0, w: 2, dy: 0, make: (t, r) => t.spot(340, 'bomb', side(r)) },
   { id: 'cactus2', min: 0.15, w: 2, dy: 0, make: (t, r) => { const sd = side(r); t.flat(140).put('cactus', sd).flat(260).put('cactus', -sd).flat(140); } },
   { id: 'saw', min: 0.2, w: 3, dy: 0, make: (t, r) => t.spot(400, 'saw', side(r)) },
-  { id: 'gap', min: 0.25, w: 2, dy: 70, make: (t, r) => t.ramp(220, -70).flat(80).gap(70 + 40 * r()).flat(160) },
+  { id: 'swap', min: 0.25, w: 2, dy: 70, make: (t, r) => t.ramp(220, -70).flat(80).swap(70 + 40 * r()).flat(420) },
   { id: 'shutter', min: 0.25, w: 2, dy: 0, make: (t, r) => t.spot(380, 'shutter', 1, { phase: r() }) },
   { id: 'toll', min: 0.3, w: 2, dy: 0, make: (t) => t.spot(360, 'toll', 1) },
   { id: 'turnstile', min: 0.3, w: 2, dy: 0, make: (t, r) => t.spot(300, 'turnstile', 1).spot(300, 'cactus', side(r)) },
@@ -417,7 +435,7 @@ function extendWorld(toX) {
   if (world.track.x >= toX) return;
   while (world.track.x < toX) addChunk();
   world.items = world.track.items;
-  world.gaps = world.track.gaps;
+  world.swaps = world.track.swaps;
   buildP(world.track.pts);
 }
 
@@ -426,7 +444,7 @@ function playEndless(seed = (Math.random() * 2 ** 32) >>> 0, forced = []) {
   mode = 'endless';
   toast = null;
   const track = new Track().flat(700);
-  world = { track, seed, rng: mulberry32(seed), items: [], gaps: [], lastChunk: null, best: loadBest(), forced: [...forced] };
+  world = { track, seed, rng: mulberry32(seed), items: [], swaps: [], lastChunk: null, best: loadBest(), forced: [...forced] };
   rec = { n: 0, keys: 0, log: [] };
   buildP(track.pts);
   extendWorld(6000);
@@ -510,8 +528,8 @@ function endlessStep(dt, prevS, prevX) {
     }
   }
 
-  if (!ball.air && Math.abs(ball.v) < GAP_SPEED) {
-    for (const g of world.gaps) if (c.x > g.x0 + R * 0.4 && c.x < g.x1 - R * 0.4) return die('fall');
+  if (ball.air?.swap) {
+    if (Math.abs(c.y - posAt(sFromX(c.x)).y) > LOST_AT) return die(ball.side > 0 ? 'up' : 'down');
   }
 
   if (mode === 'tutorial') return tutorialStep(c);
@@ -588,7 +606,7 @@ function playTutorial() {
   t.spot(320, 'token', 1).flat(200);
   hints.push({ x: t.x, text: 'That’s it. Go as far as you can.' });
   t.flat(500);
-  world = { track: t, rng: mulberry32(1), items: t.items, gaps: t.gaps, lastChunk: null, best: loadBest(), forced: [], endX: t.x - 200 };
+  world = { track: t, rng: mulberry32(1), items: t.items, swaps: t.swaps, lastChunk: null, best: loadBest(), forced: [], endX: t.x - 200 };
   buildP(t.pts);
   reset();
   ball.tokens = 2;
@@ -719,15 +737,31 @@ function render() {
 }
 
 function drawBallInSide(cx, cy, side, rx = R, ry = R, notch = true) {
+  // Inside a swap zone the worlds trade colours, so the ball does too.
+  const z = world?.swaps.find((z) => cx + rx > z.x0 && cx - rx < z.x1);
+  if (z) {
+    drawBallPart(cx, cy, side, rx, ry, notch, side, (c) => { c.rect(z.x0, FAR_ABOVE, z.x1 - z.x0, FAR_BELOW - FAR_ABOVE); });
+    drawBallPart(cx, cy, side, rx, ry, notch, -side, (c) => {
+      c.rect(FAR_ABOVE, FAR_ABOVE, z.x0 - FAR_ABOVE, FAR_BELOW - FAR_ABOVE);
+      c.rect(z.x1, FAR_ABOVE, 1e6, FAR_BELOW - FAR_ABOVE);
+    });
+    return;
+  }
+  drawBallPart(cx, cy, side, rx, ry, notch, -side, null);
+}
+
+// `look` is the side whose colours to use; `area` limits drawing along x.
+function drawBallPart(cx, cy, side, rx, ry, notch, look, area) {
   ctx.save();
+  if (area) { ctx.beginPath(); area(ctx); ctx.clip(); }
   traceSide(cx - R * 4, cx + R * 4, side > 0 ? FAR_ABOVE : FAR_BELOW);
   ctx.clip();
-  ctx.fillStyle = side > 0 ? INK : '#fff';
+  ctx.fillStyle = look < 0 ? INK : '#fff';
   ctx.beginPath();
   ctx.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2);
   ctx.fill();
   if (!notch) { ctx.restore(); return; }
-  ctx.fillStyle = side > 0 ? '#fff' : INK;
+  ctx.fillStyle = look < 0 ? '#fff' : INK;
   ctx.beginPath();
   ctx.arc(cx + Math.sin(ball.spin) * R * 0.58, cy - Math.cos(ball.spin) * R * 0.58, R * 0.2, 0, Math.PI * 2);
   ctx.fill();
@@ -737,13 +771,71 @@ function drawBallInSide(cx, cy, side, rx = R, ry = R, notch = true) {
 // ---- Endless drawing ------------------------------------------------------
 const GREY = '#8a8a8a';
 
+// The arc through a swap zone: dashed where the ball flew, and ahead of a
+// zone a faint preview of where its current speed would take it.
+function drawSwapPath() {
+  ctx.save();
+  ctx.lineWidth = 3;
+  ctx.lineCap = 'round';
+  ctx.strokeStyle = GREY;
+  const tr = ball.trail;
+  if (tr && tr.length > 3) {
+    ctx.globalAlpha = ball.air || ball.dead ? 0.9 : Math.max(0, 0.9 - (ball.time - ball.trailEnd) * 0.9);
+    ctx.setLineDash([8, 9]);
+    ctx.beginPath();
+    ctx.moveTo(tr[0], tr[1]);
+    for (let i = 2; i < tr.length; i += 2) ctx.lineTo(tr[i], tr[i + 1]);
+    ctx.stroke();
+  }
+  const pv = !ball.air && !ball.dead && ball.flipT >= 1 && previewSwap();
+  if (pv) {
+    ctx.globalAlpha = 0.45;
+    ctx.setLineDash([3, 9]);
+    ctx.beginPath();
+    ctx.moveTo(pv[0], pv[1]);
+    for (let i = 2; i < pv.length; i += 2) ctx.lineTo(pv[i], pv[i + 1]);
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
+function previewSwap() {
+  const c = ballCenter();
+  const z = world.swaps.find((z) => z.x0 > c.x && z.x0 - c.x < 380);
+  if (!z || ball.v < 60) return null;
+  const v = Math.min(MAX_V, ball.v);
+  const y0 = posAt(sFromX(z.x0)).y - ball.side * R;
+  const pts = [z.x0, y0];
+  let x = z.x0, y = y0, vy = 0;
+  for (let i = 0; i < 120; i++) {
+    const dt = 1 / 60;
+    vy += (x <= z.x1 ? -1 : 1) * ball.side * G * AIR_GRAVITY * dt;
+    x += v * dt; y += vy * dt;
+    pts.push(x, y);
+    const ly = posAt(sFromX(x)).y;
+    if (x > z.x1 && (y - ly) * ball.side > -R) break;
+    if (Math.abs(y - ly) > LOST_AT) break;
+  }
+  return pts;
+}
+
 function drawEndless(x0, x1) {
   const t = ball.time;
-  for (const g of world.gaps) {
-    if (g.x1 < x0 || g.x0 > x1) continue;
-    ctx.fillStyle = '#b9b9b6';
-    ctx.fillRect(g.x0, FAR_ABOVE, g.x1 - g.x0, FAR_BELOW - FAR_ABOVE);
+  for (const z of world.swaps) {
+    if (z.x1 < x0 - 400 || z.x0 > x1) continue;
+    // The worlds swap colours: dark above the line, light below it.
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(z.x0, FAR_ABOVE, z.x1 - z.x0, FAR_BELOW - FAR_ABOVE);
+    ctx.clip();
+    ctx.fillStyle = '#fff';
+    ctx.fillRect(z.x0, FAR_ABOVE, z.x1 - z.x0, FAR_BELOW - FAR_ABOVE);
+    traceSide(z.x0 - 10, z.x1 + 10, FAR_ABOVE);
+    ctx.fillStyle = INK;
+    ctx.fill();
+    ctx.restore();
   }
+  drawSwapPath();
   if (world.best > 0) {
     const bx = world.startX + world.best / M_PER_UNIT;
     if (bx > x0 && bx < x1 + 200) {
@@ -923,6 +1015,10 @@ function drawDead() {
       ctx.beginPath(); ctx.arc(d.x + Math.cos(a) * t * 180, d.y + Math.sin(a) * t * 180, 5, 0, Math.PI * 2); ctx.fill();
     }
     ctx.globalAlpha = 1;
+  } else if (d.kind === 'up' || d.kind === 'down') {
+    const k = Math.max(0.2, 1 - t * 0.6);
+    const y = d.y - sd * 700 * t * t;
+    drawBallInSide(d.x, y, sd, R * k, R * k, false);
   } else if (d.kind === 'fall') {
     const k = Math.max(0.2, 1 - t * 0.6);
     const y = d.y + sd * 700 * t * t;
@@ -959,7 +1055,7 @@ const hud = {
 };
 const TOKEN_ICON = '<svg width="22" height="22" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="8" fill="none" stroke="currentColor" stroke-width="2.5"/><path d="M2 10a8 8 0 0 1 16 0z" fill="currentColor"/></svg>';
 const NO_TOKEN_ICON = '<svg width="22" height="22" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="8" fill="none" stroke="currentColor" stroke-width="2" stroke-dasharray="3 3" opacity="0.6"/></svg>';
-const DEATH_TITLES = { pop: 'Popped', flat: 'Flattened', boom: 'Blown up', fall: 'Fell through', stall: 'Out of energy', stuck: 'Stuck' };
+const DEATH_TITLES = { pop: 'Popped', flat: 'Flattened', boom: 'Blown up', fall: 'Fell through', up: 'Fell up', down: 'Fell down', stall: 'Out of energy', stuck: 'Stuck' };
 let shown = {};
 
 function formatTime(s) {
