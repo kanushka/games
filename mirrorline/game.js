@@ -675,7 +675,7 @@ function die(kind) {
 // ---- Rendering ------------------------------------------------------------
 const canvas = document.getElementById('game');
 const ctx = canvas.getContext('2d');
-let W, H, scale, offY;
+let W, H, scale;
 
 function resize() {
   const dpr = window.devicePixelRatio || 1;
@@ -686,7 +686,6 @@ function resize() {
   // Fit the world's height, but on narrow (portrait) screens keep at least
   // MIN_VIEW_W of the line in view and centre the world vertically.
   scale = Math.min(H / WORLD_H, W / MIN_VIEW_W) * dpr;
-  offY = (canvas.height - WORLD_H * scale) / 2;
 }
 const MIN_VIEW_W = 560;
 window.addEventListener('resize', resize);
@@ -704,16 +703,66 @@ function traceSide(x0, x1, edge) {
   ctx.closePath();
 }
 
+// ---- Camera ---------------------------------------------------------------
+// Render-only: eases ahead of the ball and zooms out a little with speed, and
+// shakes on flips, near misses and deaths. It watches the ball's state from
+// here so step() never touches it and replays stay exact.
+const SHAKE_PX = [0, 6, 14];
+const cam = { x: 0, y: WORLD_H / 2, zoom: 1, trauma: 0, t: 0, last: 0, world: null, side: 1, dead: false, near: new WeakSet() };
+const NEAR_KINDS = new Set(['cactus', 'bomb', 'saw']);
+const DEATH_SHAKE = { boom: 1, pop: 0.8, flat: 0.6, fall: 0.35, up: 0.35, down: 0.35 };
+
+function kick(amount) { cam.trauma = Math.min(1, cam.trauma + amount); }
+
+function updateCamera(c) {
+  const now = performance.now();
+  const dt = Math.min(0.05, Math.max(0, (now - cam.last) / 1000));
+  cam.last = now;
+  cam.t += dt;
+  const rm = reducedMotion();
+  const vn = ball.dead ? 0 : Math.max(0, Math.min(1, (ball.v - 120) / 240));
+  const zoom = rm ? 1 : 1 - 0.1 * vn;
+  const viewW = canvas.width / (scale * zoom);
+  const tx = Math.max(0, Math.min(c.x - viewW * 0.35 + viewW * 0.12 * vn, world.track.x - viewW));
+  const ty = rm ? WORLD_H / 2 : WORLD_H / 2 + (c.y - WORLD_H / 2) * 0.3;
+  if (cam.world !== world) {
+    Object.assign(cam, { world, x: tx, y: ty, zoom, trauma: 0, side: ball.side, dead: false });
+  } else {
+    const k = 1 - Math.exp(-dt * (rm ? 2 : 4));
+    cam.x += (tx - cam.x) * k;
+    cam.y += (ty - cam.y) * k;
+    cam.zoom += (zoom - cam.zoom) * k;
+  }
+  if (ball.side !== cam.side) { cam.side = ball.side; kick(0.15); }
+  if (ball.dead && !cam.dead) { cam.dead = true; kick(DEATH_SHAKE[ball.dead.kind] || 0); }
+  if (!ball.dead) {
+    cam.dead = false;
+    for (const it of world.items) {
+      if (it.taken || it.side === ball.side || !NEAR_KINDS.has(it.kind) || cam.near.has(it)) continue;
+      if (Math.abs(it.x - c.x) < 12) { cam.near.add(it); kick(0.3); }
+    }
+  }
+  cam.trauma = Math.max(0, cam.trauma - dt * 1.5);
+}
+
 function render() {
-  const viewW = canvas.width / scale;
   const c = ballCenter();
-  const camX = Math.max(0, Math.min(c.x - viewW * 0.35, world.track.x - viewW));
+  updateCamera(c);
+  const s = scale * cam.zoom;
+  const viewW = canvas.width / s;
+  const camX = cam.x;
 
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   ctx.fillStyle = '#fff';
   ctx.fillRect(0, 0, canvas.width, canvas.height);
 
-  ctx.setTransform(scale, 0, 0, scale, -camX * scale, offY);
+  const tr = cam.trauma * cam.trauma, level = shakeLevel();
+  const amp = SHAKE_PX[level] * (window.devicePixelRatio || 1) * tr;
+  const sx = amp * Math.sin(cam.t * 71), sy = amp * Math.sin(cam.t * 53 + 1);
+  const rot = 0.004 * level * tr * Math.sin(cam.t * 37);
+  ctx.setTransform(1, 0, 0, 1, canvas.width / 2 + sx, canvas.height / 2 + sy);
+  ctx.rotate(rot);
+  ctx.transform(s, 0, 0, s, -(camX + viewW / 2) * s, -cam.y * s);
 
   // Black side: everything below the line.
   traceSide(camX - 50, camX + viewW + 50, FAR_BELOW);
@@ -1279,4 +1328,4 @@ playEndless();
 requestAnimationFrame(frame);
 
 // Exposed for quick tweaking from the console.
-window.mirrorline = { get ball() { return ball; }, get world() { return world; }, playEndless, playTutorial, reset, step, flip, pressFlip, keys, ballCenter, sFromX };
+window.mirrorline = { get ball() { return ball; }, get world() { return world; }, get cam() { return cam; }, settings, playEndless, playTutorial, reset, step, flip, pressFlip, keys, ballCenter, sFromX };
