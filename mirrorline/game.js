@@ -383,7 +383,7 @@ const LOST_AT = 320;      // this far from the line, flung by a swap zone, and t
 const M_PER_UNIT = 1 / 20;
 const DEATH_TIME = 1.2;
 const STUCK_TIME = 6;     // seconds without progress, out of flips, before game over   // seconds of fail animation before the banner
-const HARD_AT = 40000;    // world x where difficulty tops out
+const HARD_AT = 50000;    // world x where difficulty tops out
 
 function mulberry32(a) {
   return () => {
@@ -427,7 +427,7 @@ function addChunk() {
   if (r() < 0.8 - 0.45 * d) t.spot(160, r() < 0.65 - 0.25 * d ? 'token' : 'energy', side(r));
   chunk.make(t, r);
   // Early hills and pits pay back a flip, so learning to cross them isn't a dead end.
-  if ((chunk.id === 'hill' || chunk.id === 'pit') && d < 0.3) t.spot(120, 'token', side(r));
+  if ((chunk.id === 'hill' || chunk.id === 'pit') && d < 0.4) t.spot(120, 'token', side(r));
   world.lastChunk = chunk.id;
 }
 
