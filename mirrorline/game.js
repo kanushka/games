@@ -801,6 +801,7 @@ function render() {
     }
   }
   drawFx(false);
+  window.mirrorlineAudio?.music(!paused() || onTitle(), ball.side < 0, ball.dist);
   window.mirrorlineAudio?.roll(!onTitle() && !paused() && !ball.dead && !ball.air ? Math.min(1, Math.abs(ball.v) / MAX_V) : 0);
 
   updateHud();
