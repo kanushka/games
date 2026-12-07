@@ -1088,7 +1088,7 @@ function updateHud() {
     setText(hud.levelNum, 'levelNum', 'how to play');
   } else {
     setText(hud.levelName, 'levelName', `${Math.floor(ball.dist)} m`);
-    setText(hud.levelNum, 'levelNum', `endless · best ${Math.floor(Math.max(world.best, ball.dist))} m`);
+    setText(hud.levelNum, 'levelNum', `best ${Math.floor(Math.max(world.best, ball.dist))} m`);
   }
   const done = !!ball.dead && ball.dead.t > DEATH_TIME;
   if (shown.done !== done) {
