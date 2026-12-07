@@ -1,22 +1,28 @@
-import { json, fail, readJson, playerFor } from '../_shared/http.js';
+import { json, fail, readJsonCapped, TooLarge, playerFor } from '../_shared/http.js';
+import { isLocal } from '../_shared/auth.js';
 import { since, standing } from '../_shared/board.js';
+import { gameRules, checkInputs, RUN_ID, RUN_TTL_MS, RUN_CLOCK_SLACK_MS } from '../_shared/runs.js';
 
-// Per game: fastest plausible average speed (m/s) and a little slack for the start.
-const LIMITS = { mirrorline: { speed: 18, slack: 40 } };
-const MAX_DURATION = 6 * 3600;
-const MAX_INPUTS = 200000;
+const MAX_BODY = 300 * 1024;
 const MIN_GAP_MS = 5000;
-const MAX_PER_HOUR = 120;
+const MAX_PER_HOUR = 60;
+const TURNSTILE_HOST = 'games.kanushka.com';
+const TURNSTILE_ACTION = 'score';
+// Cloudflare's test secrets answer with hostname example.com.
+const DEV_TURNSTILE_HOSTS = new Set(['localhost', '127.0.0.1', 'example.com']);
 
-async function turnstileOk(env, token, ip) {
+export async function turnstileOk(request, env, token) {
   if (!env.TURNSTILE_SECRET) return false;
   const form = new FormData();
   form.append('secret', env.TURNSTILE_SECRET);
   form.append('response', token);
+  const ip = request.headers.get('cf-connecting-ip');
   if (ip) form.append('remoteip', ip);
   const res = await fetch('https://challenges.cloudflare.com/turnstile/v0/siteverify', { method: 'POST', body: form });
   const out = await res.json().catch(() => ({}));
-  return out.success === true;
+  if (out.success !== true) return false;
+  if (isLocal(request)) return DEV_TURNSTILE_HOSTS.has(out.hostname);
+  return out.hostname === TURNSTILE_HOST && out.action === TURNSTILE_ACTION;
 }
 
 export async function onRequestPost({ request, env }) {
@@ -24,32 +30,58 @@ export async function onRequestPost({ request, env }) {
   if (!uid) return fail(401, 'signed-out');
   if (!player) return fail(403, 'no-profile');
 
-  const b = await readJson(request);
-  const limits = LIMITS[b?.game];
-  if (!limits) return fail(404, 'unknown-game');
-  const { distance, duration, seed } = b;
-  const inputs = b.inputs == null ? null : b.inputs;
+  let b;
+  try {
+    b = await readJsonCapped(request, MAX_BODY);
+  } catch (e) {
+    if (e instanceof TooLarge) return fail(413, 'too-large');
+    throw e;
+  }
+  const rules = gameRules(b?.game);
+  if (!rules) return fail(404, 'unknown-game');
+  const { distance, duration, runId, inputs } = b;
+  if (typeof runId !== 'string' || !RUN_ID.test(runId)) return fail(400, 'no-run');
   if (!Number.isFinite(distance) || distance < 0) return fail(400, 'bad-distance');
-  if (!Number.isFinite(duration) || duration <= 0 || duration > MAX_DURATION) return fail(400, 'bad-duration');
-  if (!Number.isInteger(seed) || seed < 0 || seed > 0xffffffff) return fail(400, 'bad-seed');
-  if (inputs !== null && (typeof inputs !== 'string' || inputs.length > MAX_INPUTS)) return fail(400, 'bad-inputs');
-  if (distance > duration * limits.speed + limits.slack) return fail(422, 'implausible');
+  if (!Number.isFinite(duration) || duration <= 0 || duration > rules.maxDuration) return fail(400, 'bad-duration');
+  if (distance > duration * rules.speed + rules.slack) return fail(422, 'implausible');
+  const bad = checkInputs(rules, inputs, duration, distance);
+  if (bad) return fail(bad === 'implausible' ? 422 : 400, bad);
   if (typeof b.turnstile !== 'string' || !b.turnstile) return fail(400, 'no-turnstile');
 
   const now = Date.now();
-  const recent = await env.DB.prepare(
-    'SELECT COUNT(*) AS n, MAX(created_at) AS last FROM scores WHERE player_id = ? AND game_id = ? AND created_at > ?',
-  ).bind(player.id, b.game, now - 3600000).first();
-  if (recent.n >= MAX_PER_HOUR || (recent.last && now - recent.last < MIN_GAP_MS)) return fail(429, 'slow-down');
+  const run = await env.DB.prepare('SELECT player_id, game_id, started_at, used_at FROM runs WHERE id = ?').bind(runId).first();
+  if (!run || run.player_id !== player.id || run.game_id !== b.game || run.started_at < now - RUN_TTL_MS) return fail(403, 'bad-run');
+  if (run.used_at != null) return fail(409, 'run-used');
+  if (duration * 1000 > now - run.started_at + RUN_CLOCK_SLACK_MS) return fail(422, 'implausible');
 
-  if (!(await turnstileOk(env, b.turnstile, request.headers.get('cf-connecting-ip')))) return fail(403, 'turnstile');
+  if (!(await turnstileOk(request, env, b.turnstile))) return fail(403, 'turnstile');
 
-  await env.DB.prepare(
-    'INSERT INTO scores (player_id, game_id, distance, seed, duration, inputs, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
-  ).bind(player.id, b.game, distance, seed, duration, inputs, now).run();
+  const at = Date.now();
+  let inserted;
+  try {
+    [inserted] = await env.DB.batch([
+      env.DB.prepare(`INSERT INTO scores (player_id, game_id, distance, seed, duration, inputs, created_at, run_id)
+        SELECT r.player_id, r.game_id, ?1, r.seed, ?2, ?3, ?4, r.id FROM runs r
+        WHERE r.id = ?5 AND r.player_id = ?6 AND r.game_id = ?7 AND r.used_at IS NULL
+          AND r.started_at >= ?8 AND r.started_at <= ?9
+          AND NOT EXISTS (SELECT 1 FROM scores WHERE player_id = ?6 AND game_id = ?7 AND created_at > ?10)
+          AND (SELECT COUNT(*) FROM scores WHERE player_id = ?6 AND game_id = ?7 AND created_at > ?11) < ?12`)
+        .bind(distance, duration, inputs, at, runId, player.id, b.game,
+          at - RUN_TTL_MS, at - duration * 1000 + RUN_CLOCK_SLACK_MS, at - MIN_GAP_MS, at - 3600000, MAX_PER_HOUR),
+      env.DB.prepare('UPDATE runs SET used_at = ?1 WHERE id = ?2 AND used_at IS NULL AND EXISTS (SELECT 1 FROM scores WHERE run_id = ?2)')
+        .bind(at, runId),
+    ]);
+  } catch (e) {
+    if (/UNIQUE/i.test(String(e?.message))) return fail(409, 'run-used');
+    throw e;
+  }
+  if (!inserted.meta.changes) {
+    const again = await env.DB.prepare('SELECT used_at FROM runs WHERE id = ?').bind(runId).first();
+    return again?.used_at != null ? fail(409, 'run-used') : fail(429, 'slow-down');
+  }
 
   const [week, all] = await Promise.all([
-    standing(env.DB, b.game, since('week', now), player.id),
+    standing(env.DB, b.game, since('week', at), player.id),
     standing(env.DB, b.game, 0, player.id),
   ]);
   return json({

@@ -8,7 +8,31 @@ const tsBox = $('done-ts');
 const openers = document.querySelectorAll('.board-open');
 const m = (d) => `${Math.floor(d)} m`;
 
-let run = null; // the run on the game-over banner: { distance, duration, seed, inputs, status, result, error }
+let run = null; // the run on the game-over banner: { distance, duration, seed, runId, inputs, status, result, error }
+
+// ---- Server-issued runs -----------------------------------------------------
+// One run id is fetched ahead, so a new game never waits on the network. A game
+// started without one (signed out, offline) just isn't posted.
+const RUN_MAX_AGE = 20 * 3600 * 1000;
+let nextRun = null;
+let fetchingRun = null;
+
+function prefetchRun() {
+  if (nextRun || fetchingRun || acct.getState().status !== 'in') return;
+  fetchingRun = acct.api('/api/runs', { method: 'POST', body: { game: GAME } })
+    .then((r) => { if (acct.getState().status === 'in') nextRun = { runId: r.runId, seed: r.seed, at: Date.now() }; })
+    .catch(() => {})
+    .finally(() => { fetchingRun = null; });
+}
+
+window.mirrorlineRuns = {
+  take() {
+    const r = nextRun;
+    nextRun = null;
+    prefetchRun();
+    return r && Date.now() - r.at < RUN_MAX_AGE ? { runId: r.runId, seed: r.seed } : null;
+  },
+};
 
 function esc(s) {
   return String(s).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
@@ -22,6 +46,8 @@ function onGameOver() {
 const FAIL_TEXT = {
   implausible: "This run couldn't be verified, so it wasn't posted.",
   'slow-down': 'Too many runs at once. This one wasn\'t posted.',
+  'bad-run': "This run couldn't be verified, so it wasn't posted.",
+  'run-used': 'This run was already posted.',
 };
 
 function renderLine() {
@@ -40,26 +66,28 @@ function renderLine() {
       : `Posted · your best is <b>#${week.rank}</b> this week`;
   } else if (run.status === 'failed') {
     html = FAIL_TEXT[run.error] || `Couldn't post this run · <button class="link-btn" data-act="retry">Retry</button>`;
-  } else if (st === 'in' || run.distance < 1) {
+  } else if (run.distance < 1) {
     html = '';
+  } else if (st === 'in') {
+    html = run.runId ? '' : 'This run wasn\'t set up for the leaderboard. Your next one will be.';
   } else {
     acct.prepare();
-    html = `<button class="link-btn" data-act="signup">Sign in</button> to post this run`;
+    html = `<button class="link-btn" data-act="signup">Sign in</button> to post your next runs`;
   }
   msg.innerHTML = html;
   msg.hidden = !html;
 }
 
 async function post() {
-  if (!run || run.status === 'posting' || run.status === 'posted') return;
+  if (!run || !run.runId || run.status === 'posting' || run.status === 'posted') return;
   const r = run;
   r.status = 'posting';
   renderLine();
   try {
-    const turnstile = await acct.turnstileToken(tsBox);
+    const turnstile = await acct.turnstileToken(tsBox, 'score');
     r.result = await acct.api('/api/scores', {
       method: 'POST',
-      body: { game: GAME, distance: r.distance, duration: r.duration, seed: r.seed, inputs: r.inputs, turnstile },
+      body: { game: GAME, runId: r.runId, distance: r.distance, duration: r.duration, inputs: r.inputs, turnstile },
     });
     r.status = 'posted';
     if (board.el && !board.el.hidden) loadBoard();
@@ -88,7 +116,7 @@ msg.addEventListener('click', async (e) => {
 window.addEventListener('mirrorline:run', (e) => {
   run = { ...e.detail, status: 'new' };
   renderLine();
-  if (acct.getState().status === 'in') post();
+  if (acct.getState().status === 'in' && run.runId) post();
 });
 
 // ---- Leaderboard overlay ----------------------------------------------------
@@ -224,10 +252,15 @@ async function accountAction(e) {
 chip.addEventListener('click', accountAction);
 pauseLine.addEventListener('click', accountAction);
 
-acct.onChange(() => { renderLine(); renderAccount(); });
+acct.onChange((st) => {
+  if (st.status === 'in') prefetchRun(); else nextRun = null;
+  renderLine();
+  renderAccount();
+});
 acct.ready().then((st) => {
   const on = st.status !== 'unavailable';
   openers.forEach((b) => { b.hidden = !on; });
   renderLine();
   renderAccount();
+  prefetchRun();
 });

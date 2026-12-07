@@ -13,6 +13,30 @@ export async function readJson(request) {
   try { return await request.json(); } catch (e) { return null; }
 }
 
+export class TooLarge extends Error {}
+
+export async function readJsonCapped(request, maxBytes) {
+  if (Number(request.headers.get('content-length')) > maxBytes) throw new TooLarge();
+  if (!request.body) return null;
+  const reader = request.body.getReader();
+  const chunks = [];
+  let size = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    size += value.byteLength;
+    if (size > maxBytes) {
+      reader.cancel().catch(() => {});
+      throw new TooLarge();
+    }
+    chunks.push(value);
+  }
+  const buf = new Uint8Array(size);
+  let at = 0;
+  for (const c of chunks) { buf.set(c, at); at += c.byteLength; }
+  try { return JSON.parse(new TextDecoder().decode(buf)); } catch (e) { return null; }
+}
+
 export async function playerFor(request, env) {
   const uid = await uidFrom(request, env);
   if (!uid) return { uid: null, player: null };

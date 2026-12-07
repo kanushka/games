@@ -14,7 +14,7 @@ Playing never needs an account; getting on a leaderboard does. One K7 Arcade acc
 - `migrations/` — D1 schema (`games`, `players`, `scores`)
 - `mirrorline/board.js` — Mirrorline's game-over strip and leaderboard view
 
-Scores store the run seed and an input log, so a replay check can be added on the server later.
+Leaderboard runs start with `POST /api/runs` (server-issued id and seed); scores must name an unused run and carry a plausible input log, so a replay check can be added on the server later. Set `scores.hidden = 1` to take a bad entry off the boards.
 
 ### Local
 
