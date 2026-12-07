@@ -11,7 +11,7 @@ const BEST = `
   WITH best AS (
     SELECT player_id, distance, created_at,
       ROW_NUMBER() OVER (PARTITION BY player_id ORDER BY distance DESC, created_at ASC) AS rn
-    FROM scores WHERE game_id = ?1 AND created_at >= ?2
+    FROM scores WHERE game_id = ?1 AND created_at >= ?2 AND hidden = 0
   )`;
 
 export async function top(db, game, from, limit) {

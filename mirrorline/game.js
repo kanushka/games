@@ -440,11 +440,14 @@ function extendWorld(toX) {
 }
 
 // `forced` lists chunk ids to start with, for trying out a chunk.
-function playEndless(seed = (Math.random() * 2 ** 32) >>> 0, forced = []) {
+function playEndless(seed, forced = []) {
+  // A leaderboard run plays the server's seed; without one the run is local only.
+  const run = seed == null && !forced.length && !onTitle() ? window.mirrorlineRuns?.take() : null;
+  if (seed == null) seed = run ? run.seed : (Math.random() * 2 ** 32) >>> 0;
   mode = 'endless';
   toast = null;
   const track = new Track().flat(700);
-  world = { track, seed, rng: mulberry32(seed), items: [], swaps: [], lastChunk: null, best: loadBest(), forced: [...forced] };
+  world = { track, seed, runId: run?.runId || null, rng: mulberry32(seed), items: [], swaps: [], lastChunk: null, best: loadBest(), forced: [...forced] };
   rec = { n: 0, keys: 0, log: [] };
   buildP(track.pts);
   extendWorld(6000);
@@ -664,7 +667,7 @@ function die(kind) {
   if (ball.dist > world.best) { world.newBest = true; saveBest(ball.dist); }
   if (mode === 'endless' && rec) {
     window.dispatchEvent(new CustomEvent('mirrorline:run', {
-      detail: { distance: ball.dist, duration: ball.time, seed: world.seed, inputs: rec.log.join(' ') },
+      detail: { distance: ball.dist, duration: ball.time, seed: world.seed, runId: world.runId, inputs: rec.log.join(' ') },
     }));
   }
 }

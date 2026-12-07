@@ -170,7 +170,7 @@ function loadTurnstile() {
 
 // A fresh single-use token. The widget stays invisible unless Cloudflare
 // wants an interaction, in which case it appears inside `container`.
-export async function turnstileToken(container) {
+export async function turnstileToken(container, action) {
   await loadConfig();
   const ts = await loadTurnstile();
   return new Promise((resolve, reject) => {
@@ -182,6 +182,7 @@ export async function turnstileToken(container) {
       sitekey: config.turnstileSiteKey,
       appearance: 'interaction-only',
       theme: 'dark',
+      ...(action ? { action } : {}),
       callback: (t) => done(resolve, t),
       'error-callback': () => done(reject, new Error('turnstile')),
       'timeout-callback': () => done(reject, new Error('turnstile timeout')),
