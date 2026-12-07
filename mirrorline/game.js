@@ -1320,8 +1320,10 @@ function updateHud() {
   setText(hud.hint, 'hint', text);
   hud.energyFill.style.width = `${Math.round(ball.energy * 100)}%`;
   if (shown.tokens !== ball.tokens) {
-    const n = ball.tokens, shownIcons = Math.min(n, TOKENS_SHOWN);
-    hud.tokens.innerHTML = n ? TOKEN_ICON.repeat(shownIcons) + (n > TOKENS_SHOWN ? `<span class="more">+${n - TOKENS_SHOWN}</span>` : '') : NO_TOKEN_ICON;
+    const n = ball.tokens, shownIcons = Math.min(n, TOKENS_SHOWN), was = shown.tokens;
+    const icons = Array.from({ length: shownIcons }, (_, i) => (i === shownIcons - 1 && was != null && n > was && n <= TOKENS_SHOWN ? `<span class="gain">${TOKEN_ICON}</span>` : TOKEN_ICON));
+    const spent = was != null && n < was && n < TOKENS_SHOWN ? `<span class="spend">${TOKEN_ICON}</span>` : '';
+    hud.tokens.innerHTML = n ? icons.join('') + spent + (n > TOKENS_SHOWN ? `<span class="more">+${n - TOKENS_SHOWN}</span>` : '') : NO_TOKEN_ICON + spent;
     hud.tokens.setAttribute('aria-label', `${n} flip${n === 1 ? '' : 's'}`);
     shown.tokens = ball.tokens;
   }
@@ -1330,9 +1332,23 @@ function updateHud() {
     setText(hud.levelName, 'levelName', 'Practice');
     setText(hud.levelNum, 'levelNum', 'how to play');
   } else {
-    setText(hud.levelName, 'levelName', `${Math.floor(ball.dist)} m`);
-    setText(hud.levelNum, 'levelNum', `best ${Math.floor(Math.max(world.best, ball.dist))} m`);
+    const m = Math.floor(ball.dist), beat = world.best > 0 && ball.dist > world.best;
+    if (shown.hundreds != null && Math.floor(m / 100) > shown.hundreds && !ball.dead) retrigger(hud.levelName, 'ms');
+    shown.hundreds = Math.floor(m / 100);
+    setText(hud.levelName, 'levelName', `${m} m`);
+    if (beat && !shown.beat && !ball.dead) {
+      retrigger(hud.levelNum, 'nb');
+      const ring = document.createElement('div');
+      ring.className = 'best-ring';
+      ring.addEventListener('animationend', () => ring.remove());
+      document.body.appendChild(ring);
+      setTimeout(() => ring.remove(), 1000);
+    }
+    shown.beat = beat;
+    setText(hud.levelNum, 'levelNum', beat ? 'new best' : `best ${Math.floor(world.best)} m`);
   }
+  if (shown.energy != null && ball.energy - shown.energy > 0.15) retrigger(hud.energy.querySelector('.bar'), 'flash');
+  shown.energy = ball.energy;
   const done = !!ball.dead && ball.dead.t > DEATH_TIME;
   if (shown.done !== done) {
     hud.done.hidden = !done;
@@ -1340,10 +1356,30 @@ function updateHud() {
     if (done) {
       hud.doneTitle.textContent = DEATH_TITLES[ball.dead.kind];
       hud.doneTime.textContent = formatTime(ball.time);
-      hud.doneDist.textContent = `${Math.floor(ball.dist)} m`;
+      countUp(hud.doneDist, Math.floor(ball.dist));
+      hud.done.style.setProperty('--split', `${hud.done.querySelector('.above').offsetHeight}px`);
       hud.doneBest.textContent = world.newBest ? 'new best' : `best ${Math.floor(world.best)} m`;
     }
   }
+}
+
+function retrigger(el, cls) {
+  el.classList.remove(cls);
+  void el.offsetWidth; // restart the animation
+  el.classList.add(cls);
+}
+
+// The banner's distance counts up once the halves have opened.
+function countUp(el, target) {
+  if (reducedMotion() || target < 1) { el.textContent = `${target} m`; return; }
+  const t0 = performance.now() + 250, dur = 600;
+  el.textContent = '0 m';
+  const tick = (now) => {
+    const u = Math.max(0, Math.min(1, (now - t0) / dur));
+    el.textContent = `${Math.floor(target * (1 - (1 - u) ** 3))} m`;
+    if (u < 1 && !hud.done.hidden) requestAnimationFrame(tick);
+  };
+  requestAnimationFrame(tick);
 }
 
 const title = $('title');

@@ -217,6 +217,49 @@
     .banner .seg button[aria-pressed="true"] { background: var(--paper); color: var(--ink); }
     @media (prefers-reduced-motion: reduce) { .banner { animation: none; } }
     body.rm .banner { animation: none; }
+    /* Feedback: HUD pops and the game-over banner opening out of the line. */
+    .stat b.ms { animation: ms .5s cubic-bezier(.2,1.4,.4,1); }
+    @keyframes ms { 30% { transform: scale(1.25); } }
+    .stat span.nb { animation: nb .7s cubic-bezier(.2,1.5,.4,1); display: inline-block; }
+    @keyframes nb { 0% { clip-path: inset(50% 0 50% 0); transform: scale(1.6); } 60% { clip-path: inset(0); transform: scale(.95); } }
+    .best-ring {
+      position: fixed; left: 50%; top: 40px; width: 20px; height: 20px; margin: -10px;
+      border: 2px solid var(--paper); border-radius: 50%; mix-blend-mode: difference; pointer-events: none;
+      animation: ring .6s ease-out forwards;
+    }
+    @keyframes ring { to { transform: scale(7); opacity: 0; } }
+    .tokens .gain { display: block; animation: tgain .42s cubic-bezier(.3,1.6,.5,1); }
+    .tokens .spend { display: block; animation: tspend .3s ease-in forwards; }
+    @keyframes tgain { from { transform: scale(0) rotate(-180deg); } }
+    @keyframes tspend { to { transform: scaleX(0) translateY(6px); opacity: 0; } }
+    .energy .bar.flash { animation: flash .45s; }
+    @keyframes flash { 30% { box-shadow: 0 0 0 4px var(--paper); } }
+    .banner button, .banner .nav-link, .title button { transition: transform .08s; }
+    .banner button:active, .banner .nav-link:active, .title button:active, #help-btn:active, #pause-btn:active { transform: scale(.95); }
+    #done { animation: none; }
+    #done::before {
+      content: ''; position: absolute; left: 0; right: 0; top: var(--split, 50%); z-index: 1;
+      border-top: 2px solid var(--mid); transform-origin: left; animation: draw .16s ease-out both, fade-out .2s .4s forwards;
+    }
+    #done .above { transform-origin: bottom; animation: grow .32s .14s cubic-bezier(.2,.9,.2,1.1) both; }
+    #done .below { transform-origin: top; animation: grow .32s .14s cubic-bezier(.2,.9,.2,1.1) both; }
+    #done h2 { animation: rise .3s .3s cubic-bezier(.2,.9,.2,1) both; }
+    #done .actions, #done .done-meta { animation: fade .25s .55s both; }
+    @keyframes draw { from { transform: scaleX(0); } }
+    @keyframes grow { from { transform: scaleY(0); } }
+    @keyframes rise { from { transform: translateY(60%); opacity: 0; } }
+    @keyframes fade { from { opacity: 0; transform: translateY(4px); } }
+    @keyframes fade-out { to { opacity: 0; } }
+    @media (prefers-reduced-motion: reduce) {
+      #done::before { display: none; }
+      #done .above, #done .below, #done h2, #done .actions, #done .done-meta { animation: fade .15s both; }
+      .stat b.ms, .stat span.nb, .tokens .gain { animation: none; }
+      .best-ring { display: none; }
+    }
+    body.rm #done::before { display: none; }
+    body.rm #done .above, body.rm #done .below, body.rm #done h2, body.rm #done .actions, body.rm #done .done-meta { animation: fade .15s both; }
+    body.rm .stat b.ms, body.rm .stat span.nb, body.rm .tokens .gain { animation: none; }
+    body.rm .best-ring { display: none; }
     body.rm .title.leaving { animation-duration: 1ms; }
 
     /* Title screen: the name sits on the line and is reflected below it.
