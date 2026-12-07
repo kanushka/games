@@ -85,7 +85,7 @@ async function post() {
   try {
     r.result = await acct.api('/api/scores', {
       method: 'POST',
-      body: { game: GAME, runId: r.runId, distance: r.distance, duration: r.duration, inputs: r.inputs },
+      body: { game: GAME, runId: r.runId, distance: r.distance, duration: r.duration, inputs: r.inputs, physics: r.physics },
     });
     r.status = 'posted';
     if (board.el && !board.el.hidden) loadBoard();

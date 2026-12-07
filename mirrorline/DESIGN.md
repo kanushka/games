@@ -31,6 +31,8 @@ A seeded run built from chunks, harder as distance grows.
 - **Flip tokens:** start with 8 (max 10); each flip costs one; token pickups give them back. Early on most pickups are flips, and each hill or pit in the first 1000 m pays one back. Difficulty tops out at 2500 m.
 - **Fail:** touch a hazard on your side, get flung off by a swap zone, stall with no energy, or get nowhere for 6 s with no flips left.
 - **Score:** distance. The best run shows as a dashed ghost line.
+- **Physics version:** `PHYSICS` in game.js is stored with each score. Bump it whenever a change alters how a run plays
+  (2 = the 0.28 s flip), and re-record the goldens in `tests/sim.test.mjs`.
 
 | Hazard | Behaviour |
 |---|---|

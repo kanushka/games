@@ -11,8 +11,11 @@ const DRIVE = 300;      // roll force from arrows; climbs up to asin(DRIVE/G) = 
 const DAMP = 0.6;       // rolling resistance (per second)
 const MAX_V = 360;      // speed cap along the line
 const R = 22;           // ball radius
-const FLIP_TIME = 0.42; // seconds for the flip jump
-const HOP = 1.1;        // how far (in radii) the ball hops away before diving through
+const FLIP_TIME = 0.28; // seconds for the flip jump
+const HOP = 0.5;        // how far (in radii) the ball hops away before diving through
+// Bump when anything above changes how a run plays: scores are stored with it,
+// so runs from different physics can be told apart.
+const PHYSICS = 2;
 const FAR_ABOVE = -5000, FAR_BELOW = WORLD_H + 5000; // fill edges past any screen
 
 // ---- Track ----------------------------------------------------------------
@@ -194,8 +197,9 @@ function forceFlip() {
 // Where the ball's centre sits relative to the line, in radii: +1 resting
 // above, -1 resting below. A flip hops away from the line, then dives through
 // it and lands on the other side with a small bounce.
-const HOP_END = 0.35;
-const FLIP_BUFFER = 0.45; // seconds a flip pressed too early waits to happen
+const HOP_END = 0.22;
+const OVERSHOOT = 0.18;
+const FLIP_BUFFER = 0.3; // seconds a flip pressed too early waits to happen
 function currentOffset() {
   const t = Math.min(ball.flipT, 1);
   if (t >= 1) return ball.side;
@@ -211,7 +215,7 @@ function flipOffset(t) {
     const u = (t - HOP_END) / (1 - HOP_END);
     const e = u < 0.5 ? 4 * u * u * u : 1 - Math.pow(-2 * u + 2, 3) / 2;
     d = 1 + HOP - (2 + HOP) * e;          // 1+HOP down to -1
-    d -= 0.25 * Math.sin(u * Math.PI);    // slight overshoot past the line
+    d -= OVERSHOOT * Math.sin(u * Math.PI); // slight overshoot past the line
   }
   return d;
 }
@@ -640,7 +644,7 @@ function die(kind) {
   if (ball.dist > world.best) { world.newBest = true; saveBest(ball.dist); }
   if (mode === 'endless' && rec) {
     window.dispatchEvent(new CustomEvent('mirrorline:run', {
-      detail: { distance: ball.dist, duration: ball.time, seed: world.seed, runId: world.runId, inputs: rec.log.join(' ') },
+      detail: { distance: ball.dist, duration: ball.time, seed: world.seed, runId: world.runId, inputs: rec.log.join(' '), physics: PHYSICS },
     }));
   }
 }
