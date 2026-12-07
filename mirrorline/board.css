@@ -1,6 +1,23 @@
 .board-open[hidden], .board-line[hidden], .board[hidden] { display: none; }
 
-/* Game-over: a thin strip under the banner. */
+/* Game-over: the run's distance first, then time, best and rank, then actions. */
+#done .done-below { flex-direction: column; gap: 0; padding: 24px 24px 26px; }
+.done-dist { font: 700 clamp(34px, 6vw, 48px)/1 var(--display); font-variant-numeric: tabular-nums; }
+.done-meta { margin: 10px 0 20px; color: var(--mid); font-size: 15px; text-align: center; font-variant-numeric: tabular-nums; }
+.done-meta > span:not(:first-child):not([hidden])::before { content: "·"; margin: 0 8px; }
+.done-meta b { color: var(--paper); font-weight: 600; }
+.done-meta .link-btn {
+  background: none; border: 0; padding: 0; color: var(--paper);
+  font: inherit; text-decoration: underline; cursor: pointer;
+}
+#done .done-below .actions { align-items: center; gap: 10px; }
+#done .done-below .nav-link { color: var(--mid); padding: 10px 12px; }
+#done .done-below .nav-link:hover { color: var(--paper); border-color: transparent; }
+.banner #replay { display: inline-flex; align-items: center; gap: 10px; padding: 10px 14px 10px 20px; background: var(--ash); color: var(--ink); border-color: var(--ash); }
+.banner #replay kbd { border-color: var(--ink); }
+#done .done-below .board-ts:not(:empty) { margin-top: 14px; }
+
+/* Pause menu: a thin strip under the banner. */
 .board-line {
   display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 8px 16px;
   padding: 10px 24px 14px;
@@ -21,7 +38,15 @@
   font-family: var(--text);
 }
 .board-card { width: min(460px, calc(100vw - 32px)); }
-.board-card .above { padding-bottom: 18px; }
+.board-card .above { padding-bottom: 18px; position: relative; }
+.board .board-x {
+  position: absolute; top: 14px; right: 14px;
+  width: 40px; height: 40px; padding: 0; border-radius: 50%;
+  display: grid; place-items: center; cursor: pointer;
+  background: transparent; color: var(--ink); border: 0;
+}
+.board .board-x:hover { background: #eee; }
+.board-foot button[hidden] { display: none; }
 .board-tabs { display: flex; gap: 8px; margin-top: 14px; }
 .board .board-tabs button {
   background: transparent; color: var(--ink); border: 1.5px solid var(--ink);
