@@ -1,13 +1,13 @@
 # games.kanushka.com
 
-Small browser games by Kanushka Gayan. Static files, deployed by Cloudflare Pages (no build step).
+K7 Arcade: small browser games by Kanushka Gayan. Static files, deployed by Cloudflare Pages (no build step).
 
 - `/` — games list
 - `/mirrorline/` — Mirrorline (moved from kanushka.com/flip-ball/)
 
 ## Accounts and leaderboards
 
-Playing never needs an account; getting on a leaderboard does. One Kanushka Games account (Google sign-in via Firebase Auth, plus a unique public nickname) works across all games.
+Playing never needs an account; getting on a leaderboard does. One K7 Arcade account (Google sign-in via Firebase Auth, plus a unique public nickname) works across all games.
 
 - `account/` — shared client: sign-in, nickname dialog, Turnstile, `window.kgAccount`
 - `functions/api/` — Pages Functions: `config`, `me`, `players`, `scores`, `leaderboard`
