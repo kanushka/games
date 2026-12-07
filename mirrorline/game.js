@@ -179,6 +179,7 @@ function flip() {
 }
 
 function denyFlip() {
+  sfx('deny');
   hud.tokens.classList.remove('deny');
   void hud.tokens.offsetWidth; // restart the animation
   hud.tokens.classList.add('deny');
@@ -718,6 +719,8 @@ const NEAR_KINDS = new Set(['cactus', 'bomb', 'saw']);
 const DEATH_SHAKE = { boom: 1, pop: 0.8, flat: 0.6, fall: 0.35, up: 0.35, down: 0.35 };
 
 function kick(amount) { cam.trauma = Math.min(1, cam.trauma + amount); }
+const sfx = (name) => window.mirrorlineAudio?.sfx(name);
+const DEATH_SOUND = { pop: 'pop', boom: 'boom', flat: 'flat', fall: 'fall', up: 'fall', down: 'fall', stall: 'fizzle', stuck: 'fizzle' };
 
 function updateCamera(c) {
   const now = performance.now();
@@ -739,13 +742,15 @@ function updateCamera(c) {
     cam.y += (ty - cam.y) * k;
     cam.zoom += (zoom - cam.zoom) * k;
   }
-  if (ball.side !== cam.side) { cam.side = ball.side; kick(0.15); }
-  if (ball.dead && !cam.dead) { cam.dead = true; kick(DEATH_SHAKE[ball.dead.kind] || 0); }
+  if (ball.side !== cam.side) { cam.side = ball.side; kick(0.15); sfx(ball.side > 0 ? 'flipUp' : 'flipDown'); }
+  if (cam.flipT < 1 && ball.flipT >= 1 && !ball.dead) sfx('land');
+  cam.flipT = ball.flipT;
+  if (ball.dead && !cam.dead) { cam.dead = true; kick(DEATH_SHAKE[ball.dead.kind] || 0); sfx(DEATH_SOUND[ball.dead.kind]); }
   if (!ball.dead) {
     cam.dead = false;
     for (const it of world.items) {
       if (it.taken || it.side === ball.side || !NEAR_KINDS.has(it.kind) || cam.near.has(it)) continue;
-      if (Math.abs(it.x - c.x) < 12) { cam.near.add(it); kick(0.3); }
+      if (Math.abs(it.x - c.x) < 12) { cam.near.add(it); kick(0.3); sfx('near'); }
     }
   }
   cam.trauma = Math.max(0, cam.trauma - dt * 1.5);
@@ -796,6 +801,7 @@ function render() {
     }
   }
   drawFx(false);
+  window.mirrorlineAudio?.roll(!onTitle() && !paused() && !ball.dead && !ball.air ? Math.min(1, Math.abs(ball.v) / MAX_V) : 0);
 
   updateHud();
 }
@@ -1321,6 +1327,7 @@ function updateHud() {
   hud.energyFill.style.width = `${Math.round(ball.energy * 100)}%`;
   if (shown.tokens !== ball.tokens) {
     const n = ball.tokens, shownIcons = Math.min(n, TOKENS_SHOWN), was = shown.tokens;
+    if (was != null && n === was + 1 && !ball.dead) sfx('token');
     const icons = Array.from({ length: shownIcons }, (_, i) => (i === shownIcons - 1 && was != null && n > was && n <= TOKENS_SHOWN ? `<span class="gain">${TOKEN_ICON}</span>` : TOKEN_ICON));
     const spent = was != null && n < was && n < TOKENS_SHOWN ? `<span class="spend">${TOKEN_ICON}</span>` : '';
     hud.tokens.innerHTML = n ? icons.join('') + spent + (n > TOKENS_SHOWN ? `<span class="more">+${n - TOKENS_SHOWN}</span>` : '') : NO_TOKEN_ICON + spent;
@@ -1333,11 +1340,12 @@ function updateHud() {
     setText(hud.levelNum, 'levelNum', 'how to play');
   } else {
     const m = Math.floor(ball.dist), beat = world.best > 0 && ball.dist > world.best;
-    if (shown.hundreds != null && Math.floor(m / 100) > shown.hundreds && !ball.dead) retrigger(hud.levelName, 'ms');
+    if (shown.hundreds != null && Math.floor(m / 100) > shown.hundreds && !ball.dead) { retrigger(hud.levelName, 'ms'); if (!beat) sfx('mile'); }
     shown.hundreds = Math.floor(m / 100);
     setText(hud.levelName, 'levelName', `${m} m`);
     if (beat && !shown.beat && !ball.dead) {
       retrigger(hud.levelNum, 'nb');
+      sfx('best');
       const ring = document.createElement('div');
       ring.className = 'best-ring';
       ring.addEventListener('animationend', () => ring.remove());
@@ -1347,8 +1355,9 @@ function updateHud() {
     shown.beat = beat;
     setText(hud.levelNum, 'levelNum', beat ? 'new best' : `best ${Math.floor(world.best)} m`);
   }
-  if (shown.energy != null && ball.energy - shown.energy > 0.15) retrigger(hud.energy.querySelector('.bar'), 'flash');
+  if (shown.energyWorld === world && ball.energy - shown.energy > 0.15) { retrigger(hud.energy.querySelector('.bar'), 'flash'); sfx('energy'); }
   shown.energy = ball.energy;
+  shown.energyWorld = world;
   const done = !!ball.dead && ball.dead.t > DEATH_TIME;
   if (shown.done !== done) {
     hud.done.hidden = !done;
@@ -1425,7 +1434,7 @@ function restart() {
 
 // Blur after clicking so Space flips the ball instead of re-pressing the button.
 function onClick(id, fn) {
-  $(id).addEventListener('click', (e) => { e.currentTarget.blur(); fn(); });
+  $(id).addEventListener('click', (e) => { e.currentTarget.blur(); sfx('ui'); fn(); });
 }
 onClick('start', () => start());
 onClick('title-help', () => start(true));
@@ -1472,6 +1481,7 @@ for (const seg of document.querySelectorAll('#settings .seg')) {
     b.blur();
     const key = seg.dataset.set, v = b.dataset.v;
     setSetting(key, key === 'motion' ? v : key === 'shake' ? +v : v === '1');
+    sfx('ui');
   });
 }
 applySettings();
